@@ -23,6 +23,8 @@ Slint 1.19.1 with the Winit backend, FemtoVG and software renderers; Chrono prov
 
 ## Compact matrix (second visual iteration)
 
+**Design record:** [agreed design decisions and sketches](../docs/design/README.md) describe the next iteration and supersede the visual choices below. The following describes the existing probe.
+
 The schedule uses a 44px icon rail, 13px base text, 27px toolbar, 28px matrix header, 62px lesson rows, subtle one-pixel gridlines, and muted lesson-type accents. These are logical pixels and follow the OS DPI scale. Six weekday columns share a numbered time column. The matrix scrolls on smaller windows.
 
 - Search filters three invented group identifiers; selecting a result switches demo data.

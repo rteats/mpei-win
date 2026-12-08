@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 430 226" font-family="Segoe UI, Arial, sans-serif"><title>Anchored lesson details</title>
+<rect x="0" y="0" width="430" height="226" rx="6" fill="#171717"/>
+<text x="72" y="19" font-size="12" fill="#999999" font-weight="400" text-anchor="middle">Пн 7</text>
+<path d="M0 27L0 226" stroke="#292929" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<text x="215" y="19" font-size="12" fill="#999999" font-weight="400" text-anchor="middle">Вт 8</text>
+<path d="M143 27L143 226" stroke="#292929" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<text x="358" y="19" font-size="12" fill="#999999" font-weight="400" text-anchor="middle">Ср 9</text>
+<path d="M286 27L286 226" stroke="#292929" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M0 27L430 27" stroke="#292929" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M0 91L430 91" stroke="#292929" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M0 155L430 155" stroke="#292929" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M0 219L430 219" stroke="#292929" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<rect x="147" y="31" width="135" height="56" rx="4" fill="#303030" stroke="#87a2c6"/>
+<text x="155" y="49" font-size="12" fill="#eeeeee" font-weight="400" text-anchor="start">Схемотехника</text>
+<g transform="translate(155 63) scale(0.5)">
+<path d="M12 5Q6 2 2 4v15q5-2 10 1 5-3 10-1V4q-5-2-10 1v15" stroke="#87a2c6" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<text x="173" y="73" font-size="10" fill="#999999" font-weight="400" text-anchor="start">А-312</text>
+<path d="M209 88l7-9 7 9" stroke="#454545" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="#282828"/>
+<rect x="98" y="87" width="317" height="130" rx="6" fill="#282828" stroke="#454545"/>
+<text x="111" y="107" font-size="14" fill="#eeeeee" font-weight="600" text-anchor="start">Схемотехника</text>
+<g transform="translate(391 95) scale(0.5416666666666666)">
+<path d="M5 5l14 14 M19 5L5 19" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<g transform="translate(111 116) scale(0.5416666666666666)">
+<path d="M12 5Q6 2 2 4v15q5-2 10 1 5-3 10-1V4q-5-2-10 1v15" stroke="#87a2c6" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<text x="133" y="127" font-size="12" fill="#ccc" font-weight="400" text-anchor="start">Лекция</text>
+<g transform="translate(111 139) scale(0.5416666666666666)">
+<path d="M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20z M12 6v6l4 2" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<text x="133" y="150" font-size="12" fill="#ccc" font-weight="400" text-anchor="start">09:20 – 10:55</text>
+<g transform="translate(111 162) scale(0.5416666666666666)">
+<path d="M12 22S3 12 3 8a9 9 0 0 1 18 0c0 4-9 14-9 14z M12 5a3 3 0 1 0 0 6 3 3 0 1 0 0-6z" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<text x="133" y="173" font-size="12" fill="#ccc" font-weight="400" text-anchor="start">А-312</text>
+<g transform="translate(111 185) scale(0.5416666666666666)">
+<path d="M12 3a4 4 0 1 0 0 8 4 4 0 1 0 0-8z M3 21v-2q9-12 18 0v2" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<text x="133" y="196" font-size="12" fill="#ccc" font-weight="400" text-anchor="start">Иванов И. И.</text>
+</svg>

@@ -1,0 +1,172 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 458" font-family="Segoe UI, Arial, sans-serif"><title>Approved compact weekly schedule</title>
+<rect x="1" y="1" width="858" height="456" rx="7" fill="#141414" stroke="#424242"/>
+<path d="M1 27L859 27" stroke="#292929" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M41 27L41 457" stroke="#292929" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<text x="13" y="18" font-size="11" fill="#bbbbbb" font-weight="400" text-anchor="start">MPEI Lite</text>
+<path d="M794 14L804 14" stroke="#999" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<rect x="817" y="9" width="10" height="10" rx="0" fill="none" stroke="#999"/>
+<g transform="translate(839 8) scale(0.5)">
+<path d="M5 5l14 14 M19 5L5 19" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<rect x="6" y="34" width="29" height="29" rx="5" fill="#303030"/>
+<g transform="translate(13 41) scale(0.625)">
+<path d="M4 5h16a2 2 0 0 1 2 2v13H2V7a2 2 0 0 1 2-2z M2 10h20 M7 2v5 M17 2v5" stroke="#eeeeee" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<g transform="translate(13 78) scale(0.625)">
+<path d="M4 6h9 M4 12h16 M4 18h12" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<g transform="translate(13 115) scale(0.625)">
+<path d="M3 5h18v14H3z M3 6l9 7 9-7" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<g transform="translate(13 429) scale(0.625)">
+<path d="M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M19 5l-2 2 M7 17l-2 2 M12 5a7 7 0 1 0 0 14 7 7 0 1 0 0-14z M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6z" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<text x="53" y="53" font-size="16" fill="#eeeeee" font-weight="600" text-anchor="start">Расписание</text>
+<rect x="159" y="34" width="88" height="26" rx="4" fill="#222222"/>
+<text x="203.0" y="51.0" font-size="11" fill="#eeeeee" font-weight="400" text-anchor="middle">А-00-26</text>
+<g transform="translate(230 42) scale(0.4166666666666667)">
+<path d="M5 9l7 7 7-7" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<g transform="translate(259 40) scale(0.6666666666666666)">
+<path d="M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14z M15 15l6 6" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<g transform="translate(292 40) scale(0.6666666666666666)">
+<path d="M12 2l3 6.5 7 .9-5 5 1.2 7-6.2-3.5-6.2 3.5 1.2-7-5-5 7-.9z" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<rect x="632" y="34" width="26" height="26" rx="4" fill="#222222"/>
+<g transform="translate(638 40.0) scale(0.5833333333333334)">
+<path d="M15 5l-7 7 7 7" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<rect x="662" y="34" width="96" height="26" rx="4" fill="#222222"/>
+<text x="710.0" y="51.0" font-size="11" fill="#eeeeee" font-weight="400" text-anchor="middle">7–12 дек</text>
+<g transform="translate(744 42) scale(0.375)">
+<path d="M5 9l7 7 7-7" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<rect x="762" y="34" width="26" height="26" rx="4" fill="#222222"/>
+<g transform="translate(768 40.0) scale(0.5833333333333334)">
+<path d="M9 5l7 7-7 7" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<g transform="translate(799 39) scale(0.7083333333333334)">
+<path d="M4 5h16a2 2 0 0 1 2 2v13H2V7a2 2 0 0 1 2-2z M2 10h20 M7 2v5 M17 2v5" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<text x="807.5" y="53" font-size="8" fill="#eeeeee" font-weight="400" text-anchor="middle">8</text>
+<g transform="translate(831 39) scale(0.7083333333333334)">
+<path d="M21 5v6h-6 M21 11a9 9 0 1 0-2 8" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<rect x="53" y="73" width="794" height="370" rx="4" fill="#171717"/>
+<rect x="247" y="73" width="120" height="370" rx="0" fill="#191919"/>
+<rect x="247" y="73" width="120" height="28" rx="3" fill="#2b2b2b"/>
+<rect x="247" y="99" width="120" height="2" rx="0" fill="#87a2c6"/>
+<g transform="translate(83 80) scale(0.5833333333333334)">
+<path d="M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20z M12 6v6l4 2" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<path d="M127 73L127 443" stroke="#292929" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<text x="187.0" y="91" font-size="12" fill="#999999" font-weight="400" text-anchor="middle">Пн 7</text>
+<path d="M247 73L247 443" stroke="#292929" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<text x="307.0" y="91" font-size="12" fill="#eeeeee" font-weight="600" text-anchor="middle">Вт 8</text>
+<path d="M367 73L367 443" stroke="#292929" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<text x="427.0" y="91" font-size="12" fill="#999999" font-weight="400" text-anchor="middle">Ср 9</text>
+<path d="M487 73L487 443" stroke="#292929" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<text x="547.0" y="91" font-size="12" fill="#999999" font-weight="400" text-anchor="middle">Чт 10</text>
+<path d="M607 73L607 443" stroke="#292929" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<text x="667.0" y="91" font-size="12" fill="#999999" font-weight="400" text-anchor="middle">Пт 11</text>
+<path d="M727 73L727 443" stroke="#292929" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<text x="787.0" y="91" font-size="12" fill="#999999" font-weight="400" text-anchor="middle">Сб 12</text>
+<path d="M53 101L847 101" stroke="#292929" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<text x="58" y="123" font-size="10" fill="#777" font-weight="400" text-anchor="start">1</text>
+<text x="73" y="123" font-size="12" fill="#ccc" font-weight="400" text-anchor="start">09:20</text>
+<text x="73" y="138" font-size="10" fill="#828282" font-weight="400" text-anchor="start">10:55</text>
+<path d="M53 158L847 158" stroke="#292929" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<text x="58" y="180" font-size="10" fill="#777" font-weight="400" text-anchor="start">2</text>
+<text x="73" y="180" font-size="12" fill="#ccc" font-weight="400" text-anchor="start">11:10</text>
+<text x="73" y="195" font-size="10" fill="#828282" font-weight="400" text-anchor="start">12:45</text>
+<path d="M53 215L847 215" stroke="#292929" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<text x="58" y="237" font-size="10" fill="#777" font-weight="400" text-anchor="start">3</text>
+<text x="73" y="237" font-size="12" fill="#ccc" font-weight="400" text-anchor="start">13:45</text>
+<text x="73" y="252" font-size="10" fill="#828282" font-weight="400" text-anchor="start">15:20</text>
+<path d="M53 272L847 272" stroke="#292929" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<text x="58" y="294" font-size="10" fill="#777" font-weight="400" text-anchor="start">4</text>
+<text x="73" y="294" font-size="12" fill="#ccc" font-weight="400" text-anchor="start">15:35</text>
+<text x="73" y="309" font-size="10" fill="#828282" font-weight="400" text-anchor="start">17:10</text>
+<path d="M53 329L847 329" stroke="#292929" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<text x="58" y="351" font-size="10" fill="#777" font-weight="400" text-anchor="start">5</text>
+<text x="73" y="351" font-size="12" fill="#ccc" font-weight="400" text-anchor="start">17:20</text>
+<text x="73" y="366" font-size="10" fill="#828282" font-weight="400" text-anchor="start">18:55</text>
+<path d="M53 386L847 386" stroke="#292929" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<text x="58" y="408" font-size="10" fill="#777" font-weight="400" text-anchor="start">6</text>
+<text x="73" y="408" font-size="12" fill="#ccc" font-weight="400" text-anchor="start">19:05</text>
+<text x="73" y="423" font-size="10" fill="#828282" font-weight="400" text-anchor="start">20:40</text>
+<rect x="249" y="103" width="116" height="53" rx="4" fill="#222222"/>
+<text x="256" y="119" font-size="11.5" fill="#eeeeee" font-weight="400" text-anchor="start">Схемотехника</text>
+<g transform="translate(256 139) scale(0.5)">
+<path d="M12 5Q6 2 2 4v15q5-2 10 1 5-3 10-1V4q-5-2-10 1v15" stroke="#87a2c6" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<text x="273" y="149" font-size="10" fill="#999999" font-weight="400" text-anchor="start">А-312</text>
+<rect x="489" y="103" width="116" height="53" rx="4" fill="#222222"/>
+<text x="496" y="119" font-size="11.5" fill="#eeeeee" font-weight="400" text-anchor="start">ЭДФКС</text>
+<g transform="translate(496 139) scale(0.5)">
+<path d="M3 16 16 3l5 5L8 21l-6 1z M14 5l5 5" stroke="#cca578" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<text x="513" y="149" font-size="10" fill="#999999" font-weight="400" text-anchor="start">Спортзал</text>
+<rect x="609" y="103" width="116" height="53" rx="4" fill="#222222"/>
+<text x="616" y="119" font-size="11.5" fill="#eeeeee" font-weight="400" text-anchor="start">Базы данных</text>
+<g transform="translate(616 139) scale(0.5)">
+<path d="M8 3h8 M10 3v7L3 20q0 1 2 1h14q2 0 2-1l-7-10V3 M7 15h10" stroke="#9fae90" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<text x="633" y="149" font-size="10" fill="#999999" font-weight="400" text-anchor="start">В-301</text>
+<rect x="249" y="160" width="116" height="53" rx="4" fill="#222222"/>
+<text x="256" y="176" font-size="11.5" fill="#eeeeee" font-weight="400" text-anchor="start">ЭДФКС</text>
+<g transform="translate(256 196) scale(0.5)">
+<path d="M3 16 16 3l5 5L8 21l-6 1z M14 5l5 5" stroke="#cca578" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<text x="273" y="206" font-size="10" fill="#999999" font-weight="400" text-anchor="start">Спортзал</text>
+<rect x="489" y="160" width="116" height="53" rx="4" fill="#222222"/>
+<text x="496" y="176" font-size="11.5" fill="#eeeeee" font-weight="400" text-anchor="start">Схемотехника</text>
+<g transform="translate(496 196) scale(0.5)">
+<path d="M3 16 16 3l5 5L8 21l-6 1z M14 5l5 5" stroke="#cca578" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<text x="513" y="206" font-size="10" fill="#999999" font-weight="400" text-anchor="start">А-312</text>
+<rect x="609" y="160" width="116" height="53" rx="4" fill="#222222"/>
+<text x="616" y="176" font-size="11.5" fill="#eeeeee" font-weight="400" text-anchor="start">Базы данных</text>
+<g transform="translate(616 196) scale(0.5)">
+<path d="M8 3h8 M10 3v7L3 20q0 1 2 1h14q2 0 2-1l-7-10V3 M7 15h10" stroke="#9fae90" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<text x="633" y="206" font-size="10" fill="#999999" font-weight="400" text-anchor="start">В-301</text>
+<rect x="129" y="217" width="116" height="53" rx="4" fill="#222222"/>
+<text x="136" y="233" font-size="11.5" fill="#eeeeee" font-weight="400" text-anchor="start">Высшая</text>
+<text x="136" y="247" font-size="11.5" fill="#eeeeee" font-weight="400" text-anchor="start">математика</text>
+<g transform="translate(136 253) scale(0.5)">
+<path d="M12 5Q6 2 2 4v15q5-2 10 1 5-3 10-1V4q-5-2-10 1v15" stroke="#87a2c6" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<text x="153" y="263" font-size="10" fill="#999999" font-weight="400" text-anchor="start">А-201</text>
+<rect x="249" y="217" width="116" height="53" rx="4" fill="#222222"/>
+<text x="256" y="233" font-size="11.5" fill="#eeeeee" font-weight="400" text-anchor="start">Базы данных</text>
+<g transform="translate(256 253) scale(0.5)">
+<path d="M12 5Q6 2 2 4v15q5-2 10 1 5-3 10-1V4q-5-2-10 1v15" stroke="#87a2c6" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<text x="273" y="263" font-size="10" fill="#999999" font-weight="400" text-anchor="start">Б-205</text>
+<rect x="609" y="217" width="116" height="53" rx="4" fill="#222222"/>
+<text x="616" y="233" font-size="11.5" fill="#eeeeee" font-weight="400" text-anchor="start">Электротехника</text>
+<g transform="translate(616 253) scale(0.5)">
+<path d="M12 5Q6 2 2 4v15q5-2 10 1 5-3 10-1V4q-5-2-10 1v15" stroke="#87a2c6" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<text x="633" y="263" font-size="10" fill="#999999" font-weight="400" text-anchor="start">Б-205</text>
+<rect x="129" y="274" width="116" height="53" rx="4" fill="#222222"/>
+<text x="136" y="290" font-size="11.5" fill="#eeeeee" font-weight="400" text-anchor="start">Физика</text>
+<g transform="translate(136 310) scale(0.5)">
+<path d="M8 3h8 M10 3v7L3 20q0 1 2 1h14q2 0 2-1l-7-10V3 M7 15h10" stroke="#9fae90" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<text x="153" y="320" font-size="10" fill="#999999" font-weight="400" text-anchor="start">А-201</text>
+<rect x="609" y="274" width="116" height="53" rx="4" fill="#222222"/>
+<text x="616" y="290" font-size="11.5" fill="#eeeeee" font-weight="400" text-anchor="start">Правоведение</text>
+<g transform="translate(616 310) scale(0.5)">
+<path d="M3 16 16 3l5 5L8 21l-6 1z M14 5l5 5" stroke="#cca578" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<text x="633" y="320" font-size="10" fill="#999999" font-weight="400" text-anchor="start">А-320</text>
+<rect x="369" y="331" width="116" height="53" rx="4" fill="#222222"/>
+<text x="376" y="347" font-size="11.5" fill="#eeeeee" font-weight="400" text-anchor="start">Информатика</text>
+<g transform="translate(376 367) scale(0.5)">
+<path d="M8 3h8 M10 3v7L3 20q0 1 2 1h14q2 0 2-1l-7-10V3 M7 15h10" stroke="#9fae90" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<text x="393" y="377" font-size="10" fill="#999999" font-weight="400" text-anchor="start">В-407</text>
+</svg>

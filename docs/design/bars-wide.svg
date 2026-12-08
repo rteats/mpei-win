@@ -1,0 +1,160 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 459" font-family="Segoe UI, Arial, sans-serif"><title>Wide BARS with integrated neutral estimated grade chooser</title>
+<rect x="1" y="1" width="858" height="457" rx="7" fill="#141414" stroke="#424242"/>
+<path d="M1 27L859 27" stroke="#292929" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M41 27L41 458" stroke="#292929" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<text x="13" y="18" font-size="11" fill="#bbbbbb" font-weight="400" text-anchor="start">MPEI Lite</text>
+<path d="M794 14L804 14" stroke="#999" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<rect x="817" y="9" width="10" height="10" rx="0" fill="none" stroke="#999"/>
+<g transform="translate(839 8) scale(0.5)">
+<path d="M5 5l14 14 M19 5L5 19" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<g transform="translate(13 41) scale(0.625)">
+<path d="M4 5h16a2 2 0 0 1 2 2v13H2V7a2 2 0 0 1 2-2z M2 10h20 M7 2v5 M17 2v5" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<rect x="6" y="71" width="29" height="29" rx="5" fill="#303030"/>
+<g transform="translate(13 78) scale(0.625)">
+<path d="M4 6h9 M4 12h16 M4 18h12" stroke="#eeeeee" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<g transform="translate(13 115) scale(0.625)">
+<path d="M3 5h18v14H3z M3 6l9 7 9-7" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<g transform="translate(13 430) scale(0.625)">
+<path d="M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M19 5l-2 2 M7 17l-2 2 M12 5a7 7 0 1 0 0 14 7 7 0 1 0 0-14z M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6z" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<text x="53" y="54" font-size="17" fill="#eeeeee" font-weight="600" text-anchor="start">БАРС</text>
+<text x="107" y="52" font-size="12" fill="#999999" font-weight="400" text-anchor="start">5 семестр</text>
+<g transform="translate(806 40) scale(0.6666666666666666)">
+<path d="M12 3a4 4 0 1 0 0 8 4 4 0 1 0 0-8z M3 21v-2q9-12 18 0v2" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<g transform="translate(832 40) scale(0.7083333333333334)">
+<path d="M21 5v6h-6 M21 11a9 9 0 1 0-2 8" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<rect x="53" y="67" width="99" height="26" rx="4" fill="#303030"/>
+<text x="102.5" y="84" font-size="12" fill="#eeeeee" font-weight="400" text-anchor="middle">Дисциплины</text>
+<text x="205.5" y="84" font-size="12" fill="#999999" font-weight="400" text-anchor="middle">По неделям</text>
+<text x="315.0" y="84" font-size="12" fill="#999999" font-weight="400" text-anchor="middle">Посещаемость</text>
+<text x="395.0" y="84" font-size="12" fill="#999999" font-weight="400" text-anchor="middle">КМ</text>
+<path d="M53 100L847 100" stroke="#292929" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<rect x="53" y="109" width="395" height="337" rx="4" fill="#181818"/>
+<text x="62" y="127" font-size="11" fill="#999999" font-weight="400" text-anchor="start">Дисциплина</text>
+<text x="252" y="127" font-size="11" fill="#999999" font-weight="400" text-anchor="start">Оценки</text>
+<text x="371" y="127" font-size="11" fill="#999999" font-weight="400" text-anchor="middle">Балл</text>
+<text x="423" y="127" font-size="11" fill="#999999" font-weight="400" text-anchor="middle">Итог</text>
+<rect x="57" y="137" width="387" height="46" rx="3" fill="#303030" stroke="#454545"/>
+<text x="64" y="154" font-size="12" fill="#eeeeee" font-weight="400" text-anchor="start">Схемотехника</text>
+<text x="64" y="171" font-size="10" fill="#999999" font-weight="400" text-anchor="start">Экзамен</text>
+<rect x="252" y="151" width="18" height="18" rx="3" fill="#2b382d"/>
+<text x="261.0" y="164.0" font-size="11" fill="#bad2b3" font-weight="400" text-anchor="middle">5</text>
+<rect x="272" y="151" width="18" height="18" rx="3" fill="#2b382d"/>
+<text x="281.0" y="164.0" font-size="11" fill="#bad2b3" font-weight="400" text-anchor="middle">4</text>
+<rect x="292" y="151" width="18" height="18" rx="3" fill="#2b382d"/>
+<text x="301.0" y="164.0" font-size="11" fill="#bad2b3" font-weight="400" text-anchor="middle">4</text>
+<rect x="312" y="151" width="18" height="18" rx="3" fill="#2b382d"/>
+<text x="321.0" y="164.0" font-size="11" fill="#bad2b3" font-weight="400" text-anchor="middle">4</text>
+<text x="371" y="164" font-size="12" fill="#ccc" font-weight="400" text-anchor="middle">4,20</text>
+<text x="423" y="164" font-size="10" fill="#aaa" font-weight="400" text-anchor="middle">—</text>
+<rect x="57" y="186" width="387" height="46" rx="3" fill="#1b1b1b"/>
+<text x="64" y="203" font-size="12" fill="#eeeeee" font-weight="400" text-anchor="start">Базы данных</text>
+<text x="64" y="220" font-size="10" fill="#999999" font-weight="400" text-anchor="start">Экзамен</text>
+<rect x="252" y="200" width="18" height="18" rx="3" fill="#2b382d"/>
+<text x="261.0" y="213.0" font-size="11" fill="#bad2b3" font-weight="400" text-anchor="middle">5</text>
+<rect x="272" y="200" width="18" height="18" rx="3" fill="#2b382d"/>
+<text x="281.0" y="213.0" font-size="11" fill="#bad2b3" font-weight="400" text-anchor="middle">5</text>
+<rect x="292" y="200" width="18" height="18" rx="3" fill="#2b382d"/>
+<text x="301.0" y="213.0" font-size="11" fill="#bad2b3" font-weight="400" text-anchor="middle">4</text>
+<text x="371" y="213" font-size="12" fill="#ccc" font-weight="400" text-anchor="middle">4,60</text>
+<text x="423" y="213" font-size="10" fill="#aaa" font-weight="400" text-anchor="middle">—</text>
+<rect x="57" y="235" width="387" height="46" rx="3" fill="#1b1b1b"/>
+<text x="64" y="252" font-size="12" fill="#eeeeee" font-weight="400" text-anchor="start">Электротехника</text>
+<text x="64" y="269" font-size="10" fill="#999999" font-weight="400" text-anchor="start">Экзамен</text>
+<rect x="252" y="249" width="18" height="18" rx="3" fill="#42392a"/>
+<text x="261.0" y="262.0" font-size="11" fill="#d1b382" font-weight="400" text-anchor="middle">3</text>
+<rect x="272" y="249" width="18" height="18" rx="3" fill="#2b382d"/>
+<text x="281.0" y="262.0" font-size="11" fill="#bad2b3" font-weight="400" text-anchor="middle">4</text>
+<rect x="292" y="249" width="18" height="18" rx="3" fill="#42392a"/>
+<text x="301.0" y="262.0" font-size="11" fill="#d1b382" font-weight="400" text-anchor="middle">3</text>
+<text x="371" y="262" font-size="12" fill="#ccc" font-weight="400" text-anchor="middle">3,40</text>
+<text x="423" y="262" font-size="10" fill="#aaa" font-weight="400" text-anchor="middle">—</text>
+<rect x="57" y="284" width="387" height="46" rx="3" fill="#1b1b1b"/>
+<text x="64" y="301" font-size="12" fill="#eeeeee" font-weight="400" text-anchor="start">Правоведение</text>
+<text x="64" y="318" font-size="10" fill="#999999" font-weight="400" text-anchor="start">Зачёт</text>
+<rect x="252" y="298" width="18" height="18" rx="3" fill="#2b382d"/>
+<text x="261.0" y="311.0" font-size="11" fill="#bad2b3" font-weight="400" text-anchor="middle">5</text>
+<rect x="272" y="298" width="18" height="18" rx="3" fill="#2b382d"/>
+<text x="281.0" y="311.0" font-size="11" fill="#bad2b3" font-weight="400" text-anchor="middle">4</text>
+<text x="371" y="311" font-size="12" fill="#ccc" font-weight="400" text-anchor="middle">—</text>
+<text x="423" y="311" font-size="10" fill="#aaa" font-weight="400" text-anchor="middle">Зачёт</text>
+<rect x="57" y="333" width="387" height="46" rx="3" fill="#1b1b1b"/>
+<text x="64" y="350" font-size="12" fill="#eeeeee" font-weight="400" text-anchor="start">Математика</text>
+<text x="64" y="367" font-size="10" fill="#999999" font-weight="400" text-anchor="start">Экзамен</text>
+<rect x="252" y="347" width="18" height="18" rx="3" fill="#2b382d"/>
+<text x="261.0" y="360.0" font-size="11" fill="#bad2b3" font-weight="400" text-anchor="middle">4</text>
+<rect x="272" y="347" width="18" height="18" rx="3" fill="#42392a"/>
+<text x="281.0" y="360.0" font-size="11" fill="#d1b382" font-weight="400" text-anchor="middle">3</text>
+<rect x="292" y="347" width="18" height="18" rx="3" fill="#2b382d"/>
+<text x="301.0" y="360.0" font-size="11" fill="#bad2b3" font-weight="400" text-anchor="middle">5</text>
+<text x="371" y="360" font-size="12" fill="#ccc" font-weight="400" text-anchor="middle">4,10</text>
+<text x="423" y="360" font-size="10" fill="#aaa" font-weight="400" text-anchor="middle">—</text>
+<rect x="57" y="382" width="387" height="46" rx="3" fill="#1b1b1b"/>
+<text x="64" y="399" font-size="12" fill="#eeeeee" font-weight="400" text-anchor="start">Физическая культура</text>
+<text x="64" y="416" font-size="10" fill="#999999" font-weight="400" text-anchor="start">Зачёт</text>
+<text x="371" y="409" font-size="12" fill="#ccc" font-weight="400" text-anchor="middle">—</text>
+<text x="423" y="409" font-size="10" fill="#aaa" font-weight="400" text-anchor="middle">—</text>
+<rect x="457" y="109" width="390" height="337" rx="5" fill="#202020" stroke="#303030"/>
+<text x="469" y="133" font-size="16" fill="#eeeeee" font-weight="600" text-anchor="start">Схемотехника</text>
+<g transform="translate(825 119) scale(0.5416666666666666)">
+<path d="M5 5l14 14 M19 5L5 19" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<text x="469" y="151" font-size="11" fill="#999999" font-weight="400" text-anchor="start">Экзамен · Иванов И. И.</text>
+<text x="469" y="177" font-size="11" fill="#999999" font-weight="400" text-anchor="start">Текущий балл</text>
+<text x="570" y="177" font-size="14" fill="#bad2b3" font-weight="600" text-anchor="start">4,20</text>
+<text x="835" y="177" font-size="11" fill="#999999" font-weight="400" text-anchor="end">4/5 КМ оценено</text>
+<path d="M469 188L835 188" stroke="#353535" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<text x="469" y="208" font-size="12" fill="#eeeeee" font-weight="500" text-anchor="start">Контрольные мероприятия</text>
+<g transform="translate(819 195) scale(0.625)">
+<path d="M5 2h14v20H5z M8 5h8 M8 10h2 M14 10h2 M8 14h2 M14 14h2 M8 18h2 M14 18h2" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<text x="469" y="232" font-size="10" fill="#999999" font-weight="400" text-anchor="start">Название</text>
+<text x="709" y="232" font-size="10" fill="#999999" font-weight="400" text-anchor="middle">Нед.</text>
+<text x="752" y="232" font-size="10" fill="#999999" font-weight="400" text-anchor="middle">Вес</text>
+<text x="810" y="232" font-size="10" fill="#999999" font-weight="400" text-anchor="middle">Оценка</text>
+<path d="M469 240L835 240" stroke="#353535" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<text x="469" y="257" font-size="11" fill="#d2d2d2" font-weight="400" text-anchor="start">Лабораторная № 1</text>
+<text x="709" y="257" font-size="11" fill="#999999" font-weight="400" text-anchor="middle">3</text>
+<text x="752" y="257" font-size="11" fill="#999999" font-weight="400" text-anchor="middle">15%</text>
+<rect x="801" y="244" width="18" height="18" rx="3" fill="#2b382d"/>
+<text x="810.0" y="257.0" font-size="11" fill="#bad2b3" font-weight="400" text-anchor="middle">5</text>
+<path d="M469 266L835 266" stroke="#353535" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<text x="469" y="283" font-size="11" fill="#d2d2d2" font-weight="400" text-anchor="start">Лабораторная № 2</text>
+<text x="709" y="283" font-size="11" fill="#999999" font-weight="400" text-anchor="middle">5</text>
+<text x="752" y="283" font-size="11" fill="#999999" font-weight="400" text-anchor="middle">25%</text>
+<rect x="801" y="270" width="18" height="18" rx="3" fill="#2b382d"/>
+<text x="810.0" y="283.0" font-size="11" fill="#bad2b3" font-weight="400" text-anchor="middle">4</text>
+<path d="M469 292L835 292" stroke="#353535" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<text x="469" y="309" font-size="11" fill="#d2d2d2" font-weight="400" text-anchor="start">Рубежный контроль</text>
+<text x="709" y="309" font-size="11" fill="#999999" font-weight="400" text-anchor="middle">8</text>
+<text x="752" y="309" font-size="11" fill="#999999" font-weight="400" text-anchor="middle">20%</text>
+<rect x="801" y="296" width="18" height="18" rx="3" fill="#2b382d"/>
+<text x="810.0" y="309.0" font-size="11" fill="#bad2b3" font-weight="400" text-anchor="middle">4</text>
+<path d="M469 318L835 318" stroke="#353535" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<text x="469" y="335" font-size="11" fill="#d2d2d2" font-weight="400" text-anchor="start">Лабораторная № 3</text>
+<text x="709" y="335" font-size="11" fill="#999999" font-weight="400" text-anchor="middle">12</text>
+<text x="752" y="335" font-size="11" fill="#999999" font-weight="400" text-anchor="middle">20%</text>
+<rect x="801" y="322" width="18" height="18" rx="3" fill="#2b382d"/>
+<text x="810.0" y="335.0" font-size="11" fill="#bad2b3" font-weight="400" text-anchor="middle">4</text>
+<path d="M469 344L835 344" stroke="#353535" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<text x="469" y="361" font-size="11" fill="#d2d2d2" font-weight="400" text-anchor="start">Лабораторная № 4</text>
+<text x="709" y="361" font-size="11" fill="#999999" font-weight="400" text-anchor="middle">16</text>
+<text x="752" y="361" font-size="11" fill="#999999" font-weight="400" text-anchor="middle">20%</text>
+<rect x="792" y="347" width="36" height="20" rx="3" fill="#353535" stroke="#505050"/>
+<text x="805" y="361" font-size="11" fill="#bdbdbd" font-weight="400" text-anchor="middle">5</text>
+<g transform="translate(815 353) scale(0.375)">
+<path d="M5 9l7 7 7-7" stroke="#a3a3a3" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<path d="M469 370L835 370" stroke="#353535" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<text x="469" y="392" font-size="11" fill="#999999" font-weight="400" text-anchor="start">Прогноз</text>
+<text x="525" y="392" font-size="14" fill="#bad2b3" font-weight="600" text-anchor="start">4,35</text>
+<text x="572" y="392" font-size="11" fill="#999999" font-weight="400" text-anchor="start">/ 4,20</text>
+<rect x="722" y="377" width="113" height="24" rx="4" fill="#222222"/>
+<text x="778.5" y="393.0" font-size="11" fill="#eeeeee" font-weight="400" text-anchor="middle">Рекомендовать</text>
+</svg>

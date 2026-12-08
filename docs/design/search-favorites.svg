@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 294" font-family="Segoe UI, Arial, sans-serif"><title>Search and favorites popovers</title>
+<rect x="1" y="1" width="328" height="292" rx="6" fill="#141414" stroke="#333"/>
+<text x="15" y="29" font-size="13" fill="#eeeeee" font-weight="600" text-anchor="start">Расписание</text>
+<rect x="114" y="12" width="79" height="25" rx="4" fill="#222222"/>
+<text x="153.5" y="28.5" font-size="11" fill="#eeeeee" font-weight="400" text-anchor="middle">А-00-26</text>
+<rect x="200" y="12" width="25" height="25" rx="4" fill="#303030"/>
+<g transform="translate(205 17) scale(0.625)">
+<path d="M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14z M15 15l6 6" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<g transform="translate(237 17) scale(0.625)">
+<path d="M12 2l3 6.5 7 .9-5 5 1.2 7-6.2-3.5-6.2 3.5 1.2-7-5-5 7-.9z" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<rect x="9" y="43" width="311" height="242" rx="6" fill="#242424" stroke="#414141"/>
+<rect x="19" y="53" width="291" height="31" rx="4" fill="#191919" stroke="#87a2c6"/>
+<g transform="translate(26 61) scale(0.625)">
+<path d="M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14z M15 15l6 6" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<text x="47" y="73" font-size="12" fill="#eeeeee" font-weight="400" text-anchor="start">А-00</text>
+<rect x="19" y="92" width="34" height="21" rx="4" fill="#393939"/>
+<text x="36.0" y="106" font-size="10" fill="#eeeeee" font-weight="400" text-anchor="middle">Все</text>
+<text x="84.5" y="106" font-size="10" fill="#999999" font-weight="400" text-anchor="middle">Группы</text>
+<text x="165.5" y="106" font-size="10" fill="#999999" font-weight="400" text-anchor="middle">Преподаватели</text>
+<text x="263.5" y="106" font-size="10" fill="#999999" font-weight="400" text-anchor="middle">Аудитории</text>
+<text x="22" y="132" font-size="10" fill="#999999" font-weight="400" text-anchor="start">Группы</text>
+<rect x="17" y="140" width="295" height="35" rx="4" fill="#303030"/>
+<g transform="translate(25 149) scale(0.6666666666666666)">
+<path d="M9 3a4 4 0 1 0 0 8 4 4 0 1 0 0-8z M1 21v-2q8-11 16 0v2 M17 4a3 3 0 0 1 0 6 M18 14q5 1 5 6" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<text x="52" y="162" font-size="12" fill="#eeeeee" font-weight="400" text-anchor="start">А-00-26</text>
+<g transform="translate(282 150) scale(0.625)">
+<path d="M12 2l3 6.5 7 .9-5 5 1.2 7-6.2-3.5-6.2 3.5 1.2-7-5-5 7-.9z" stroke="#cca578" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="#cca578"/>
+</g>
+<g transform="translate(25 188) scale(0.6666666666666666)">
+<path d="M9 3a4 4 0 1 0 0 8 4 4 0 1 0 0-8z M1 21v-2q8-11 16 0v2 M17 4a3 3 0 0 1 0 6 M18 14q5 1 5 6" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<text x="52" y="201" font-size="12" fill="#eeeeee" font-weight="400" text-anchor="start">А-00-25</text>
+<g transform="translate(282 189) scale(0.625)">
+<path d="M12 2l3 6.5 7 .9-5 5 1.2 7-6.2-3.5-6.2 3.5 1.2-7-5-5 7-.9z" stroke="#777" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<g transform="translate(25 227) scale(0.6666666666666666)">
+<path d="M9 3a4 4 0 1 0 0 8 4 4 0 1 0 0-8z M1 21v-2q8-11 16 0v2 M17 4a3 3 0 0 1 0 6 M18 14q5 1 5 6" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<text x="52" y="240" font-size="12" fill="#eeeeee" font-weight="400" text-anchor="start">А-00-24</text>
+<g transform="translate(282 228) scale(0.625)">
+<path d="M12 2l3 6.5 7 .9-5 5 1.2 7-6.2-3.5-6.2 3.5 1.2-7-5-5 7-.9z" stroke="#777" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<rect x="331" y="1" width="328" height="292" rx="6" fill="#141414" stroke="#333"/>
+<text x="345" y="29" font-size="13" fill="#eeeeee" font-weight="600" text-anchor="start">Расписание</text>
+<rect x="444" y="12" width="79" height="25" rx="4" fill="#222222"/>
+<text x="483.5" y="28.5" font-size="11" fill="#eeeeee" font-weight="400" text-anchor="middle">А-00-26</text>
+<rect x="562" y="12" width="25" height="25" rx="4" fill="#303030"/>
+<g transform="translate(535 17) scale(0.625)">
+<path d="M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14z M15 15l6 6" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<g transform="translate(567 17) scale(0.625)">
+<path d="M12 2l3 6.5 7 .9-5 5 1.2 7-6.2-3.5-6.2 3.5 1.2-7-5-5 7-.9z" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="#999999"/>
+</g>
+<rect x="339" y="43" width="311" height="242" rx="6" fill="#242424" stroke="#414141"/>
+<rect x="349" y="53" width="291" height="31" rx="4" fill="#191919" stroke="#3c3c3c"/>
+<g transform="translate(356 61) scale(0.625)">
+<path d="M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14z M15 15l6 6" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<text x="377" y="73" font-size="12" fill="#777" font-weight="400" text-anchor="start">Поиск расписания</text>
+<text x="352" y="110" font-size="11" fill="#999999" font-weight="500" text-anchor="start">Избранное</text>
+<rect x="347" y="119" width="295" height="35" rx="4" fill="#303030"/>
+<g transform="translate(355 128) scale(0.6666666666666666)">
+<path d="M9 3a4 4 0 1 0 0 8 4 4 0 1 0 0-8z M1 21v-2q8-11 16 0v2 M17 4a3 3 0 0 1 0 6 M18 14q5 1 5 6" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<text x="382" y="141" font-size="12" fill="#eeeeee" font-weight="400" text-anchor="start">А-00-26</text>
+<g transform="translate(612 129) scale(0.625)">
+<path d="M12 2l3 6.5 7 .9-5 5 1.2 7-6.2-3.5-6.2 3.5 1.2-7-5-5 7-.9z" stroke="#cca578" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="#cca578"/>
+</g>
+<g transform="translate(355 167) scale(0.6666666666666666)">
+<path d="M9 3a4 4 0 1 0 0 8 4 4 0 1 0 0-8z M1 21v-2q8-11 16 0v2 M17 4a3 3 0 0 1 0 6 M18 14q5 1 5 6" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<text x="382" y="180" font-size="12" fill="#eeeeee" font-weight="400" text-anchor="start">Б-00-26</text>
+<g transform="translate(612 168) scale(0.625)">
+<path d="M12 2l3 6.5 7 .9-5 5 1.2 7-6.2-3.5-6.2 3.5 1.2-7-5-5 7-.9z" stroke="#cca578" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="#cca578"/>
+</g>
+<g transform="translate(355 206) scale(0.6666666666666666)">
+<path d="M12 3a4 4 0 1 0 0 8 4 4 0 1 0 0-8z M3 21v-2q9-12 18 0v2" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<text x="382" y="219" font-size="12" fill="#eeeeee" font-weight="400" text-anchor="start">Иванов И. И.</text>
+<g transform="translate(612 207) scale(0.625)">
+<path d="M12 2l3 6.5 7 .9-5 5 1.2 7-6.2-3.5-6.2 3.5 1.2-7-5-5 7-.9z" stroke="#cca578" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="#cca578"/>
+</g>
+</svg>
