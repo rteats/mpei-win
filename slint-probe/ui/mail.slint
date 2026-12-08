@@ -141,11 +141,11 @@ export component MailPage inherits Rectangle {
             folder-pane := Rectangle {
                 x:0px;y:0px;width:content.folders-width;height:100%;visible:root.three-pane;
                 ScrollView {
-                    width:100%;height:100%;horizontal-scrollbar-policy:always-off;
+                    width:100%;height:100%;horizontal-scrollbar-policy:always-off;content-width:max(1px,content.folders-width - 12px);
                     VerticalLayout {
                         padding-right:6px;spacing:2px;
                         for f[i] in root.folders: ToolButton {
-                            width:parent.width;height:30px;label:f.name;glyph:f.glyph;plain:true;active:root.folder==i;
+                            width:max(1px,content.folders-width - 18px);height:30px;label:f.name;glyph:f.glyph;plain:true;active:root.folder==i;
                             activated=>{root.select-folder(i);}
                         }
                         Rectangle{vertical-stretch:1;}

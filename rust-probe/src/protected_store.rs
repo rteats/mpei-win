@@ -97,6 +97,14 @@ pub(crate) fn cache_detail(account:&str,m:&Message,d:&Detail){
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[cfg(windows)]
+    #[test] fn windows_dpapi_round_trip(){
+        let mut plain=b"synthetic test credential".to_vec();
+        let mut sealed=session::dpapi(&mut plain,true).unwrap();
+        assert_ne!(sealed,plain);
+        assert_eq!(session::dpapi(&mut sealed,false).unwrap(),plain);
+        plain.fill(0);
+    }
     #[test] fn page_cache_merges_without_duplicates(){
         let f=Folder{id:"inbox".into(),name:"Inbox".into(),glyph:"inbox".into(),distinguished:true,items:false};
         let m=|id:&str|Message{id:id.into(),sender:String::new(),address:String::new(),subject:String::new(),preview:String::new(),date:String::new(),unread:false,attachment:false,item:false};

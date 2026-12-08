@@ -188,3 +188,12 @@ pub fn message_detail(account:&str,message:&Message)->Result<Detail>{
     save_mail(&probe,&identity)?;
     let detail=Detail{body:if parts.len()==1&&!message.item{single_body}else{parts.join("\n\n──────────\n\n")},address};store::cache_detail(&identity,message,&detail);Ok(detail)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn thread_dates_are_localized(){
+        assert_eq!(thread_date("2026-12-08T12:53:35Z"),"08.12.2026 15:53");
+        assert_eq!(thread_date("unexpected"),"");
+    }
+}
