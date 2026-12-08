@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 326" font-family="Segoe UI, Arial, sans-serif"><title>Mail list and reader at a narrow window size</title>
+<rect x="1" y="1" width="338" height="324" rx="6" fill="#141414" stroke="#424242"/>
+<path d="M1 26L339 26" stroke="#292929" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M39 26L39 325" stroke="#292929" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<text x="12" y="17" font-size="10" fill="#bbb" font-weight="400" text-anchor="start">MPEI Lite</text>
+<g transform="translate(13 41) scale(0.5833333333333334)">
+<path d="M4 5h16a2 2 0 0 1 2 2v13H2V7a2 2 0 0 1 2-2z M2 10h20 M7 2v5 M17 2v5" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<g transform="translate(13 78) scale(0.5833333333333334)">
+<path d="M4 6h9 M4 12h16 M4 18h12" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<rect x="6" y="108" width="27" height="27" rx="5" fill="#303030"/>
+<g transform="translate(13 115) scale(0.5833333333333334)">
+<path d="M3 5h18v14H3z M3 6l9 7 9-7" stroke="#eeeeee" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<g transform="translate(13 300) scale(0.5833333333333334)">
+<path d="M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M19 5l-2 2 M7 17l-2 2 M12 5a7 7 0 1 0 0 14 7 7 0 1 0 0-14z M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6z" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<text x="50" y="53" font-size="14" fill="#eeeeee" font-weight="600" text-anchor="start">Входящие</text>
+<g transform="translate(131 43) scale(0.5)">
+<path d="M5 9l7 7 7-7" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<g transform="translate(267 40) scale(0.625)">
+<path d="M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14z M15 15l6 6" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<g transform="translate(292 40) scale(0.625)">
+<path d="M3 16 16 3l5 5L8 21l-6 1z M14 5l5 5" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<g transform="translate(317 40) scale(0.625)">
+<path d="M21 5v6h-6 M21 11a9 9 0 1 0-2 8" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<rect x="46" y="67" width="287" height="55" rx="4" fill="#303030"/>
+<circle cx="54" cy="80" r="3" fill="#87a2c6"/>
+<text x="64" y="84" font-size="12" fill="#eeeeee" font-weight="600" text-anchor="start">Учебный отдел</text>
+<text x="324" y="84" font-size="9.5" fill="#999999" font-weight="400" text-anchor="end">14:32</text>
+<text x="64" y="101" font-size="11" fill="#ddd" font-weight="500" text-anchor="start">График зачётной недели</text>
+<text x="64" y="116" font-size="10" fill="#888" font-weight="400" text-anchor="start">Добрый день! Направляем…</text>
+<g transform="translate(312 92) scale(0.5)">
+<path d="M9 17l8-8q3-3 0-6t-6 0L3 12q-4 5 0 9t9 0l9-10" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<rect x="46" y="126" width="287" height="55" rx="4" fill="#181818"/>
+<circle cx="54" cy="139" r="3" fill="#87a2c6"/>
+<text x="64" y="143" font-size="12" fill="#eeeeee" font-weight="600" text-anchor="start">Иванов И. И.</text>
+<text x="324" y="143" font-size="9.5" fill="#999999" font-weight="400" text-anchor="end">12:05</text>
+<text x="64" y="160" font-size="11" fill="#ddd" font-weight="500" text-anchor="start">Лабораторная работа № 4</text>
+<text x="64" y="175" font-size="10" fill="#888" font-weight="400" text-anchor="start">Для выполнения задания…</text>
+<rect x="46" y="185" width="287" height="55" rx="4" fill="#181818"/>
+<text x="64" y="202" font-size="12" fill="#eeeeee" font-weight="400" text-anchor="start">Деканат</text>
+<text x="324" y="202" font-size="9.5" fill="#999999" font-weight="400" text-anchor="end">Вчера</text>
+<text x="64" y="219" font-size="11" fill="#ddd" font-weight="400" text-anchor="start">Информация для студентов</text>
+<text x="64" y="234" font-size="10" fill="#888" font-weight="400" text-anchor="start">Просим ознакомиться с…</text>
+<rect x="46" y="244" width="287" height="55" rx="4" fill="#181818"/>
+<text x="64" y="261" font-size="12" fill="#eeeeee" font-weight="400" text-anchor="start">Библиотека</text>
+<text x="324" y="261" font-size="9.5" fill="#999999" font-weight="400" text-anchor="end">Вчера</text>
+<text x="64" y="278" font-size="11" fill="#ddd" font-weight="400" text-anchor="start">Продление срока возврата</text>
+<text x="64" y="293" font-size="10" fill="#888" font-weight="400" text-anchor="start">Уважаемые читатели…</text>
+<rect x="341" y="1" width="338" height="324" rx="6" fill="#141414" stroke="#424242"/>
+<path d="M341 26L679 26" stroke="#292929" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M379 26L379 325" stroke="#292929" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<text x="352" y="17" font-size="10" fill="#bbb" font-weight="400" text-anchor="start">MPEI Lite</text>
+<g transform="translate(353 41) scale(0.5833333333333334)">
+<path d="M4 5h16a2 2 0 0 1 2 2v13H2V7a2 2 0 0 1 2-2z M2 10h20 M7 2v5 M17 2v5" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<g transform="translate(353 78) scale(0.5833333333333334)">
+<path d="M4 6h9 M4 12h16 M4 18h12" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<rect x="346" y="108" width="27" height="27" rx="5" fill="#303030"/>
+<g transform="translate(353 115) scale(0.5833333333333334)">
+<path d="M3 5h18v14H3z M3 6l9 7 9-7" stroke="#eeeeee" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<g transform="translate(353 300) scale(0.5833333333333334)">
+<path d="M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M19 5l-2 2 M7 17l-2 2 M12 5a7 7 0 1 0 0 14 7 7 0 1 0 0-14z M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6z" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<rect x="387" y="34" width="25" height="25" rx="4" fill="#222222"/>
+<g transform="translate(393 39.5) scale(0.5833333333333334)">
+<path d="M15 5l-7 7 7 7" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<text x="419" y="51" font-size="13" fill="#eeeeee" font-weight="600" text-anchor="start">График зачётной недели</text>
+<text x="390" y="79" font-size="12" fill="#eeeeee" font-weight="500" text-anchor="start">Учебный отдел</text>
+<text x="390" y="96" font-size="10" fill="#999999" font-weight="400" text-anchor="start">8 дек · 14:32</text>
+<path d="M390 108L670 108" stroke="#292929" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<text x="390" y="130" font-size="11" fill="#ddd" font-weight="400" text-anchor="start">Добрый день!</text>
+<text x="390" y="146" font-size="11" fill="#ddd" font-weight="400" text-anchor="start"></text>
+<text x="390" y="162" font-size="11" fill="#ddd" font-weight="400" text-anchor="start">Направляем график зачётной недели.</text>
+<text x="390" y="178" font-size="11" fill="#ddd" font-weight="400" text-anchor="start">Просим ознакомиться</text>
+<text x="390" y="194" font-size="11" fill="#ddd" font-weight="400" text-anchor="start">с расписанием во вложении.</text>
+<text x="390" y="210" font-size="11" fill="#ddd" font-weight="400" text-anchor="start"></text>
+<text x="390" y="226" font-size="11" fill="#999999" font-weight="400" text-anchor="start">С уважением,</text>
+<text x="390" y="242" font-size="11" fill="#999999" font-weight="400" text-anchor="start">Учебный отдел</text>
+<rect x="390" y="272" width="280" height="43" rx="4" fill="#222222"/>
+<g transform="translate(399 282) scale(0.7916666666666666)">
+<path d="M4 2h11l5 5v15H4z M15 2v6h5 M8 12h8 M8 16h8" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+<text x="426" y="289" font-size="11" fill="#eeeeee" font-weight="400" text-anchor="start">График.pdf</text>
+<text x="426" y="304" font-size="9.5" fill="#999999" font-weight="400" text-anchor="start">248 КБ</text>
+<g transform="translate(646 285) scale(0.625)">
+<path d="M12 2v14 M6 10l6 6 6-6 M3 21h18" stroke="#999999" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g>
+</svg>

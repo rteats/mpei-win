@@ -72,9 +72,33 @@ Choose layouts by **available logical content size**, not a device label or prop
 - Reuse the **same content component and state** in each layout, not separate implementations of the same view. Preserve navigation, selection, list scroll, selected week, entered search queries, and grade simulations while resizing. Do not lose data or trigger a new fetch just because a breakpoint is crossed.
 - At reduced heights, scroll content rather than overflowing it or shrinking text. Support keyboard navigation and meaningful focus restoration.
 
-## Not yet designed
+## Mail (approved)
 
-Mail and settings screen visuals still need approval, including signed-out, loading and offline states. Adaptive mail behavior above is a global direction, not a final screen specification. The authentication/HTTP probes are separate from this visual design. The currently committed Slint schedule is the earlier prototype and does not yet match every decision here.
+![Wide mail layout](mail-wide.svg)
+
+- Compact three-pane desktop layout: folders, message list, reader. Each region scrolls independently; avoid oversized sender avatars and cards. Folder names/counts come from the server when available. Collapse secondary folders when space is limited.
+- Single compact toolbar with compose (clearly labeled), search, account and refresh actions. Use real vector icons with accessible names and tooltips.
+- Message rows show correspondent, subject, short preview, date/time and attachment indication. Unread messages get a subtle blue dot and stronger typography; the selected row has a neutral highlight.
+- Reader shows the full subject, correspondent/address, sent time, body and attachments. Use small attachment rows with filename, size and download/open actions. Expand conversation messages inline. Keep rendering native; safely handle links and avoid automatic remote content.
+- Compose occupies the reader area on wide windows and the whole content area on narrow windows; ordinary recipient, subject and message fields, optional Cc/Bcc, attachments, clearly labeled Send action. Retain the local draft when navigating/resizing.
+- Medium window: folders collapse into a dropdown, leaving list + reader. Narrow window: selected message replaces the list, with Back restoring the list, focus and scroll. Preserve selected folder, message, search and draft.
+- The mockup is a visual target, not a claim that the Rust HTTP probe supports all actions. Only auth, folder and inbox retrieval are proven; verify message details, attachments, send/reply/forward and other mutations independently before exposing functional controls. When search is cache-only, label its scope honestly.
+
+![Narrow mail navigation](mail-narrow.svg)
+
+## Settings (approved)
+
+![Settings layout](settings.svg)
+
+- One compact scrolling page, grouped with subtle separators rather than boxed cards. Interface theme selector: system/light/dark.
+- Account rows for BARS and university mail expose actual connection status and connect/sign-in/sign-out actions. Never display credentials. Signing out should clearly explain session/cache consequences.
+- Notifications: new-mail toggle and configurable polling interval, subject to desktop implementation and session availability. Use the OS notification system, not a UI overlay.
+- Updates, diagnostics, and About are secondary rows opening detail views only on request. No automatic claims about updates; diagnostics must exclude credentials, session material and private mail content.
+- At narrow widths, labels and controls stack instead of squeezing or reducing type size. Reuse shared row, button, toggle and menu components.
+
+## Pending details
+
+The four primary screen directions and adaptive behavior are approved. Individual signed-out, loading, offline, error and empty-state visuals, compose field details and exact breakpoint values remain to be refined during mock-data implementation. The authentication/HTTP probes remain separate. The currently committed Slint schedule is an earlier prototype and does not yet match every decision here.
 
 ## Iteration workflow
 
