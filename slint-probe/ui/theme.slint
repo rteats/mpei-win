@@ -1,0 +1,42 @@
+import { Palette } from "std-widgets.slint";
+
+export global Theme {
+    in-out property <int> mode: 2; // system, light, dark
+    out property <bool> dark: Theme.mode == 2 || (Theme.mode == 0 && Palette.color-scheme != ColorScheme.light);
+    out property <color> canvas: Theme.dark ? #141414 : #f5f5f5;
+    out property <color> table: Theme.dark ? #171717 : #eeeeee;
+    out property <color> surface: Theme.dark ? #222222 : #ffffff;
+    out property <color> raised: Theme.dark ? #282828 : #fdfdfd;
+    out property <color> selected: Theme.dark ? #303030 : #dedede;
+    out property <color> hover: Theme.dark ? #292929 : #e6e6e6;
+    out property <color> border: Theme.dark ? #303030 : #d1d1d1;
+    out property <color> text: Theme.dark ? #eeeeee : #222222;
+    out property <color> muted: Theme.dark ? #aaaaaa : #666666;
+    out property <color> faint: Theme.dark ? #818181 : #777777;
+    out property <color> blue: Theme.dark ? #87a2c6 : #466e9a;
+    out property <color> amber: Theme.dark ? #cca578 : #9a652e;
+    out property <color> green: Theme.dark ? #9fae90 : #4b7843;
+    out property <color> good-bg: Theme.dark ? #2b382d : #dce8da;
+    out property <color> good-text: Theme.dark ? #bad2b3 : #365b31;
+    out property <color> warn-bg: Theme.dark ? #42392a : #f3e5c7;
+    out property <color> warn-text: Theme.dark ? #d1b382 : #855a23;
+    out property <color> bad-bg: Theme.dark ? #422e2e : #f0d7d7;
+    out property <color> bad-text: Theme.dark ? #d4a0a0 : #8b3434;
+    out property <length> radius: 4px;
+    out property <length> rail-width: 44px;
+    out property <length> pad: 10px;
+    out property <length> font: 13px;
+
+    public function set-mode(value: int) {
+        Theme.mode = value;
+        Palette.color-scheme = value == 0 ? ColorScheme.unknown : value == 1 ? ColorScheme.light : ColorScheme.dark;
+    }
+}
+
+export global DemoSession {
+    in-out property <bool> bars-connected: true;
+    in-out property <bool> mail-connected: true;
+    in-out property <bool> mail-notifications: true;
+    in-out property <int> mail-interval: 15;
+    in-out property <string> notice: "";
+}

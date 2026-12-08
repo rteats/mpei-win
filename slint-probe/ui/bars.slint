@@ -1,0 +1,275 @@
+import { ScrollView, ComboBox } from "std-widgets.slint";
+import { Theme, DemoSession } from "theme.slint";
+import { Icon } from "icon.slint";
+import { BarsData } from "bars-data.slint";
+import { Heading, ToolButton, GradeChip, Rule, SignedOut } from "widgets.slint";
+
+component DisciplineList inherits Rectangle {
+    background: Theme.table;
+    sc := ScrollView {
+        width:100%; height:100%;
+        content-width: max(330px, self.width-16px);
+        content-height: 28px + BarsData.disciplines.length * 45px;
+        Rectangle {
+            x:0px; y:0px; width:sc.content-width; height:sc.content-height;
+            property <length> grade-x: self.width - 196px;
+            Text { x:9px; y:7px; text:"Дисциплина"; color:Theme.muted; font-size:11px; }
+            Text { x:parent.grade-x; y:7px; text:"Оценки"; color:Theme.muted; font-size:11px; }
+            Text { x:parent.width-93px; y:7px; width:45px; text:"Балл"; color:Theme.muted; font-size:11px; horizontal-alignment:center; }
+            Text { x:parent.width-45px; y:7px; width:41px; text:"Итог"; color:Theme.muted; font-size:11px; horizontal-alignment:center; }
+            for subject[i] in BarsData.disciplines: Rectangle {
+                x:2px; y:28px+i*45px; width:parent.width-4px; height:43px;
+                background: BarsData.selected-index==i || hit.has-hover ? Theme.selected : Theme.surface;
+                border-radius:3px;
+                border-width: keys.has-focus ? 1px : 0px;
+                border-color:Theme.muted;
+                accessible-role:button;
+                accessible-label:subject.name;
+                accessible-action-default => { BarsData.select(i); }
+                Text {
+                    x:7px; y:5px; width:parent.width-207px; text:subject.name;
+                    font-size:Theme.font; color:Theme.text; overflow:elide;
+                }
+                Text { x:7px; y:23px; width:parent.width-207px; text:subject.assessment; font-size:11px; color:Theme.muted; overflow:elide; }
+                Rectangle {
+                    x:parent.width-194px; y:10px; width:93px; height:23px; clip:true;
+                    for mark[j] in subject.marks: GradeChip { x:j*23px; y:0px; grade:mark; }
+                    if subject.marks.length==0: Text { text:"—"; color:Theme.faint; x:3px; }
+                }
+                Text { x:parent.width-91px; width:45px; text:subject.score; font-size:12px; color:Theme.text; horizontal-alignment:center; }
+                Text { x:parent.width-43px; width:41px; text:subject.final-mark; font-size:11px; color:Theme.muted; horizontal-alignment:center; overflow:elide; }
+                keys := FocusScope {
+                    width:100%; height:100%;
+                    key-pressed(ev) => { if (ev.text==Key.Return||ev.text==" ") { BarsData.select(i); return accept; } return reject; }
+                    hit := TouchArea { mouse-cursor:pointer; clicked => { BarsData.select(i); } }
+                }
+                Tooltip { text:subject.name; }
+            }
+        }
+    }
+}
+
+component DisciplineDetail inherits Rectangle {
+    in property <bool> narrow;
+    property <int> index: max(0,BarsData.selected-index);
+    background:Theme.raised;
+    border-radius:root.narrow ? 0px : 5px;
+    border-width:root.narrow ? 0px : 1px;
+    border-color:Theme.border;
+    detail-scroll := ScrollView {
+        visible: BarsData.selected-index>=0 && BarsData.disciplines.length>0;
+        width:100%; height:100%;
+        horizontal-scrollbar-policy:as-needed;
+        content-width:max(345px,self.width-16px);
+        content-height: max(self.height, 164px + BarsData.activities.length*29px + (BarsData.can-plan ? 40px : 8px));
+        detail := Rectangle {
+            x:0px; y:0px; width:detail-scroll.content-width; height:detail-scroll.content-height;
+            HorizontalLayout {
+                x:9px; y:8px; width:parent.width-18px; height:28px; spacing:6px;
+                if root.narrow: ToolButton { glyph:"prev"; hint:"К дисциплинам"; plain:true; activated => { BarsData.select(-1); } }
+                Heading { text:BarsData.disciplines[root.index].name; horizontal-stretch:1; }
+                if !root.narrow: ToolButton { glyph:"close"; hint:"Закрыть"; plain:true; activated => { BarsData.select(-1); } }
+            }
+            Text { x:11px; y:41px; width:parent.width-22px; text:BarsData.disciplines[root.index].assessment+" · "+BarsData.disciplines[root.index].teacher; color:Theme.muted; font-size:12px; overflow:elide; }
+            HorizontalLayout {
+                x:11px; y:69px; width:parent.width-22px; height:24px; spacing:5px;
+                Text { text:"Текущий балл"; color:Theme.muted; font-size:12px; vertical-alignment:center; }
+                Text { text:BarsData.disciplines[root.index].score; font-size:15px; font-weight:600; color:Theme.text; vertical-alignment:center; }
+                Rectangle { horizontal-stretch:1; }
+                Text { text:"\{BarsData.graded}/\{BarsData.activities.length} КМ оценено"; color:Theme.muted; font-size:12px; vertical-alignment:center; }
+            }
+            Rule { x:11px; y:100px; width:parent.width-22px; }
+            Text { x:11px; y:113px; text:"Контрольные мероприятия"; color:Theme.text; font-size:13px; font-weight:500; }
+            if BarsData.can-plan: Icon {
+                x:parent.width-29px; y:112px; width:15px; height:15px; glyph:"calculator"; tint:Theme.muted;
+                Tooltip { text:"Локальный прогноз по весам БАРС; не официальная оценка. Серые оценки можно изменить."; }
+            }
+            Text { x:11px; y:139px; text:"Название"; color:Theme.muted; font-size:11px; }
+            Text { x:parent.width-145px; y:139px; width:35px; text:"Нед."; color:Theme.muted; font-size:11px; horizontal-alignment:center; }
+            Text { x:parent.width-108px; y:139px; width:42px; text:"Вес"; color:Theme.muted; font-size:11px; horizontal-alignment:center; }
+            Text { x:parent.width-63px; y:139px; width:53px; text:"Оценка"; color:Theme.muted; font-size:11px; horizontal-alignment:center; }
+            for act[i] in BarsData.activities: Rectangle {
+                x:11px; y:158px+i*29px; width:parent.width-22px; height:29px;
+                Rule { x:0px; y:0px; width:parent.width; }
+                Text { x:0px; width:parent.width-140px; text:act.name; font-size:12px; color:Theme.text; overflow:elide; }
+                Text { x:parent.width-134px; width:35px; text:"\{act.week}"; font-size:11px; color:Theme.muted; horizontal-alignment:center; }
+                Text { x:parent.width-97px; width:42px; text:act.weight>0 ? "\{act.weight}%" : "—"; font-size:11px; color:Theme.muted; horizontal-alignment:center; }
+                if act.mark>0: GradeChip { x:parent.width-37px; grade:act.mark; }
+                if act.mark==0 && act.planned==0: GradeChip { x:parent.width-37px; grade:0; }
+                if act.mark==0 && act.planned>0: ComboBox {
+                    x:parent.width-52px; width:52px; height:24px;
+                    model:["3","4","5"];
+                    current-index:act.planned-3;
+                    selected(value) => { BarsData.choose-grade(i,self.current-index+3); }
+                    Tooltip { text:"Предполагаемая оценка (локальный сценарий)"; }
+                }
+                Tooltip { text:act.name; }
+            }
+            if BarsData.can-plan: Rectangle {
+                x:11px; y:162px+BarsData.activities.length*29px;
+                width:parent.width-22px; height:38px;
+                Rule { x:0px; y:0px; width:parent.width; }
+                HorizontalLayout {
+                    x:0px; y:5px; width:parent.width; height:28px; spacing:5px;
+                    Text { text:"Прогноз"; color:Theme.muted; font-size:11px; vertical-alignment:center; }
+                    Text { text:BarsData.forecast; color:BarsData.target-met ? Theme.good-text : Theme.warn-text; font-size:15px; font-weight:600; vertical-alignment:center; }
+                    Text { text:"/ 4,20"; color:Theme.muted; font-size:11px; vertical-alignment:center; }
+                    Rectangle { horizontal-stretch:1; }
+                    ToolButton { label:"Рекомендовать"; hint:"Восстановить рекомендованные оценки"; activated => { BarsData.recommend(); } }
+                }
+            }
+        }
+    }
+}
+
+component WeeklyReport inherits Rectangle {
+    property <length> name-width: 175px;
+    property <length> row-height: 38px;
+    property <length> matrix-height:28px+BarsData.weekly.length*root.row-height;
+    background:Theme.table;
+    Rectangle {
+        x:0px;y:0px;width:root.name-width;height:parent.height;clip:true;
+        Rectangle {
+            x:0px;y:weekly-scroll.content-y;width:parent.width;height:root.matrix-height;
+            Text { x:8px; y:6px; text:"Дисциплина / неделя"; font-size:11px; color:Theme.muted; }
+            for row[r] in BarsData.weekly: Rectangle {
+                x:0px;y:28px+r*root.row-height;width:parent.width;height:root.row-height;
+                Rule { x:0px;y:0px;width:parent.width; }
+                Text { x:8px; width:parent.width-14px; text:row.name; font-size:12px; color:Theme.text; overflow:elide; }
+            }
+        }
+    }
+    weekly-scroll := ScrollView {
+        x:root.name-width;y:0px;width:parent.width-root.name-width;height:parent.height;
+        property <length> col-width:max(34px,(self.width-16px)/16);
+        content-width:self.col-width*16;content-height:root.matrix-height;
+        Rectangle {
+            x:0px;y:0px;width:weekly-scroll.content-width;height:weekly-scroll.content-height;
+            for w in 16: Rectangle {
+                x:w*weekly-scroll.col-width;y:0px;width:weekly-scroll.col-width;height:parent.height;
+                background:w==13?Theme.hover:transparent;
+                Text { y:6px; text:"\{w+1}"; color:w==13?Theme.text:Theme.muted; font-size:11px; }
+                if w==13: Rectangle { x:0px;y:26px;height:2px;background:Theme.blue; }
+            }
+            for row[r] in BarsData.weekly: Rectangle {
+                x:0px;y:28px+r*root.row-height;width:parent.width;height:root.row-height;
+                Rule { x:0px;y:0px;width:parent.width; }
+                for mark[w] in row.marks: Rectangle {
+                    x:w*weekly-scroll.col-width;y:0px;width:weekly-scroll.col-width;height:parent.height;
+                    if mark>0: GradeChip { grade:mark; }
+                }
+            }
+        }
+    }
+}
+
+component AttendanceReport inherits Rectangle {
+    background:Theme.table;
+    sc := ScrollView {
+        width:100%;height:100%;
+        content-width:max(460px,self.width-16px);content-height:30px+BarsData.attendance.length*38px;
+        Rectangle {
+            x:0px;y:0px;width:sc.content-width;height:sc.content-height;
+            property <length> first: self.width-310px;
+            Text { x:8px;y:6px;text:"Дисциплина";color:Theme.muted;font-size:11px; }
+            for label[i] in ["Занятий","Пропущено","Пропущено %","По плану","% по плану"]: Text {
+                x:parent.first+i*62px;y:6px;width:62px;text:label; color:Theme.muted;font-size:10px;horizontal-alignment:center;overflow:elide;
+            }
+            for row[r] in BarsData.attendance: Rectangle {
+                x:0px;y:30px+r*38px;width:parent.width;height:38px;
+                Rule { x:0px;y:0px;width:parent.width; }
+                Text { x:8px;width:parent.width-318px;text:row.name;color:Theme.text;font-size:12px;overflow:elide; }
+                for value[i] in ["\{row.classes}","\{row.missed}",row.percent,"\{row.planned}",row.plan-percent]: Text {
+                    x:parent.width-310px+i*62px;width:62px;text:value;color:Theme.text;font-size:12px;horizontal-alignment:center;
+                }
+            }
+        }
+    }
+}
+
+component ControlReport inherits Rectangle {
+    callback open-subject(int);
+    background:Theme.table;
+    sc := ScrollView {
+        width:100%;height:100%;
+        content-width:max(490px,self.width-16px);content-height:30px+BarsData.controls.length*37px;
+        Rectangle {
+            x:0px;y:0px;width:sc.content-width;height:sc.content-height;
+            Text {x:8px;y:7px;text:"Нед.";color:Theme.muted;font-size:11px;}
+            Text {x:58px;y:7px;text:"Дисциплина";color:Theme.muted;font-size:11px;}
+            Text {x:parent.width/2;y:7px;text:"Контрольное мероприятие";color:Theme.muted;font-size:11px;}
+            Text {x:parent.width-86px;y:7px;text:"Вес";color:Theme.muted;font-size:11px;}
+            Text {x:parent.width-40px;y:7px;text:"Балл";color:Theme.muted;font-size:11px;}
+            for row[r] in BarsData.controls: Rectangle {
+                x:2px;y:30px+r*37px;width:parent.width-4px;height:35px;
+                background:hit.has-hover?Theme.selected:Theme.surface;border-radius:3px;
+                Text {x:8px;text:"\{row.week}";color:Theme.muted;font-size:12px;}
+                Text {x:58px;width:parent.width/2-65px;text:row.subject;color:Theme.text;font-size:12px;overflow:elide;}
+                Text {x:parent.width/2;width:parent.width/2-95px;text:row.activity;color:Theme.text;font-size:12px;overflow:elide;}
+                Text {x:parent.width-86px;text:row.weight>0?"\{row.weight}%":"—";color:Theme.muted;font-size:11px;}
+                GradeChip {x:parent.width-34px;grade:row.mark;}
+                hit := TouchArea {mouse-cursor:pointer;clicked=>{root.open-subject(row.subject-index);}}
+            }
+        }
+    }
+}
+
+export component BarsPage inherits Rectangle {
+    background:Theme.canvas;
+    property <int> tab:0;
+    property <bool> split:root.width>=775px;
+    property <bool> detail-visible:BarsData.selected-index>=0 && root.tab==0;
+    property <bool> show-profile:false;
+    property <bool> compact:root.width<450px;
+
+    page-body := Rectangle {
+        x:Theme.pad;y:Theme.pad;width:root.width-2*Theme.pad;height:root.height-2*Theme.pad;
+        HorizontalLayout {
+            x:0px;y:0px;width:parent.width;height:28px;spacing:9px;visible:!root.detail-visible||root.split;
+            Heading {text:"БАРС";}
+            Text {text:"5 семестр";color:Theme.muted;font-size:12px;vertical-alignment:center;}
+            Rectangle {horizontal-stretch:1;}
+            ToolButton {glyph:"user";hint:"Сведения об обучении";plain:true;activated=>{root.show-profile=!root.show-profile;}}
+            ToolButton {glyph:"refresh";hint:"Обновить БАРС";plain:true;activated=>{DemoSession.notice="БАРС обновлён (демо)";}}
+        }
+        HorizontalLayout {
+            x:0px;y:34px;width:parent.width;height:28px;spacing:3px;visible:!root.detail-visible||root.split;
+            ToolButton {label:"Дисциплины";plain:true;active:root.tab==0;activated=>{root.tab=0;}}
+            ToolButton {label:root.compact?"Недели":"По неделям";hint:"Оценки по неделям";plain:true;active:root.tab==1;activated=>{root.tab=1;}}
+            ToolButton {label:root.compact?"Посещ.":"Посещаемость";hint:"Посещаемость";plain:true;active:root.tab==2;activated=>{root.tab=2;}}
+            ToolButton {label:"КМ";hint:"Контрольные мероприятия";plain:true;active:root.tab==3;activated=>{root.tab=3;}}
+            Rectangle {horizontal-stretch:1;}
+        }
+        Rectangle {
+            x:0px;y:root.detail-visible&&!root.split?0px:68px;width:parent.width;height:max(1px,parent.height-self.y);
+            property <length> list-width:root.detail-visible&&root.split?self.width*0.47:self.width;
+            DisciplineList {
+                x:0px;y:0px;width:parent.list-width;height:parent.height;
+                visible:root.tab==0 && (!root.detail-visible||root.split);
+            }
+            DisciplineDetail {
+                x:root.split?parent.list-width+8px:0px;y:0px;
+                width:root.split?max(1px,parent.width-self.x):parent.width;height:parent.height;
+                narrow:!root.split;visible:root.detail-visible;
+            }
+            WeeklyReport {width:100%;height:100%;visible:root.tab==1;}
+            AttendanceReport {width:100%;height:100%;visible:root.tab==2;}
+            ControlReport {width:100%;height:100%;visible:root.tab==3;open-subject(index)=>{root.tab=0;BarsData.select(index);}}
+        }
+    }
+    if root.show-profile: Rectangle {
+        x:max(0px,root.width-300px);y:44px;width:min(290px,root.width-10px);height:138px;
+        border-width:1px;border-color:Theme.border;border-radius:6px;background:Theme.raised;
+        VerticalLayout {
+            padding:10px;spacing:6px;
+            HorizontalLayout {Heading{text:"Студент (демо)";horizontal-stretch:1;} ToolButton{glyph:"close";hint:"Закрыть";plain:true;activated=>{root.show-profile=false;}}}
+            Text {text:"Группа А-00-26";color:Theme.text;font-size:12px;}
+            Text {text:"5 семестр · 3 курс";color:Theme.muted;font-size:12px;}
+            Rectangle {vertical-stretch:1;}
+        }
+    }
+    SignedOut {
+        width:100%;height:100%;visible:!DemoSession.bars-connected;
+        title:"БАРС не подключён";connect=>{DemoSession.bars-connected=true;}
+    }
+}

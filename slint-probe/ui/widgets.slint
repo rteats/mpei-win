@@ -1,0 +1,119 @@
+import { Theme } from "theme.slint";
+import { Icon } from "icon.slint";
+
+export component ToolButton inherits Rectangle {
+    in property <string> label: "";
+    in property <string> glyph: "";
+    in property <string> icon-number: "";
+    in property <string> hint: root.label;
+    in property <bool> active: false;
+    in property <bool> plain: false;
+    in property <bool> enabled: true;
+    in property <color> icon-color: root.active ? Theme.text : Theme.muted;
+    callback activated();
+
+    height: 28px;
+    min-width: max(28px, button-text.preferred-width + (root.glyph == "" ? 16px : root.label == "" ? 12px : 35px));
+    preferred-width: self.min-width;
+    horizontal-stretch: 0;
+    background: !root.enabled ? transparent : root.active ? Theme.selected : hit.has-hover ? Theme.hover : root.plain ? transparent : Theme.surface;
+    border-color: keys.has-focus ? Theme.muted : Theme.border;
+    border-width: keys.has-focus ? 1px : 0px;
+    border-radius: Theme.radius;
+    accessible-role: button;
+    accessible-label: root.hint;
+    accessible-action-default => { if (root.enabled) { root.activated(); } }
+
+    Icon {
+        visible: root.glyph != "";
+        glyph: root.glyph;
+        tint: root.enabled ? root.icon-color : Theme.faint;
+        width: 16px; height: 16px;
+        x: root.label == "" ? (parent.width - self.width)/2 : 8px;
+    }
+    Text {
+        visible: root.glyph == "calendar" && !root.icon-number.is-empty;
+        x: (parent.width-self.width)/2; y: (parent.height-16px)/2+7px;
+        height: 8px; text: root.icon-number; font-size: 7px; color: root.icon-color;
+        font-weight: 600; vertical-alignment: center;
+    }
+    button-text := Text {
+        visible: root.label != "";
+        text: root.label;
+        color: root.enabled ? Theme.text : Theme.faint;
+        font-size: Theme.font;
+        x: root.glyph == "" ? (parent.width - self.width)/2 : 29px;
+    }
+    keys := FocusScope {
+        width: 100%; height: 100%;
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == " ") {
+                root.activated();
+                return accept;
+            }
+            return reject;
+        }
+        hit := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: pointer;
+            clicked => { root.activated(); }
+        }
+    }
+    Tooltip { text: root.hint; }
+}
+
+export component GradeChip inherits Rectangle {
+    in property <int> grade: 0;
+    width: 21px; height: 21px;
+    border-radius: 3px;
+    background: root.grade >= 4 ? Theme.good-bg : root.grade == 3 ? Theme.warn-bg : root.grade > 0 ? Theme.bad-bg : Theme.surface;
+    Text {
+        text: root.grade == 0 ? "—" : "\{root.grade}";
+        color: root.grade >= 4 ? Theme.good-text : root.grade == 3 ? Theme.warn-text : root.grade > 0 ? Theme.bad-text : Theme.faint;
+        font-size: 12px;
+        font-weight: 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+export component Rule inherits Rectangle {
+    height: 1px;
+    background: Theme.border;
+}
+
+export component Heading inherits Text {
+    font-size: 17px;
+    font-weight: 600;
+    color: Theme.text;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+export component SignedOut inherits Rectangle {
+    in property <string> title;
+    callback connect();
+    background: Theme.canvas;
+    TouchArea {}
+    VerticalLayout {
+        alignment: center;
+        spacing: 9px;
+        Text {
+            text: root.title;
+            color: Theme.text;
+            font-size: 16px;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: "Демо: реальный вход пока не подключён";
+            color: Theme.muted;
+            horizontal-alignment: center;
+            font-size: 12px;
+        }
+        HorizontalLayout {
+            alignment: center;
+            ToolButton { label: "Подключить (демо)"; activated => { root.connect(); } }
+        }
+    }
+}

@@ -1,0 +1,46 @@
+import { Theme } from "theme.slint";
+
+export component Icon inherits Image {
+    in property <string> glyph: "info";
+    in property <color> tint: Theme.muted;
+    accessible-role: none;
+    colorize: root.tint;
+    source: root.glyph == "archive" ? @image-url("icons/archive.svg") :
+        root.glyph == "attachment" ? @image-url("icons/attachment.svg") :
+        root.glyph == "calculator" ? @image-url("icons/calculator.svg") :
+        root.glyph == "calendar" ? @image-url("icons/calendar.svg") :
+        root.glyph == "check" ? @image-url("icons/check.svg") :
+        root.glyph == "clock" ? @image-url("icons/clock.svg") :
+        root.glyph == "close" ? @image-url("icons/close.svg") :
+        root.glyph == "compose" ? @image-url("icons/compose.svg") :
+        root.glyph == "down" ? @image-url("icons/down.svg") :
+        root.glyph == "download" ? @image-url("icons/download.svg") :
+        root.glyph == "draft" ? @image-url("icons/draft.svg") :
+        root.glyph == "filter" ? @image-url("icons/filter.svg") :
+        root.glyph == "folder" ? @image-url("icons/folder.svg") :
+        root.glyph == "forward" ? @image-url("icons/forward.svg") :
+        root.glyph == "gear" ? @image-url("icons/gear.svg") :
+        root.glyph == "grades" ? @image-url("icons/grades.svg") :
+        root.glyph == "group" ? @image-url("icons/group.svg") :
+        root.glyph == "inbox" ? @image-url("icons/inbox.svg") :
+        root.glyph == "info" ? @image-url("icons/info.svg") :
+        root.glyph == "lab" ? @image-url("icons/lab.svg") :
+        root.glyph == "lecture" ? @image-url("icons/lecture.svg") :
+        root.glyph == "mail" ? @image-url("icons/mail.svg") :
+        root.glyph == "more" ? @image-url("icons/more.svg") :
+        root.glyph == "next" ? @image-url("icons/next.svg") :
+        root.glyph == "pin" ? @image-url("icons/pin.svg") :
+        root.glyph == "practice" ? @image-url("icons/practice.svg") :
+        root.glyph == "prev" ? @image-url("icons/prev.svg") :
+        root.glyph == "refresh" ? @image-url("icons/refresh.svg") :
+        root.glyph == "reply" ? @image-url("icons/reply.svg") :
+        root.glyph == "schedule" ? @image-url("icons/schedule.svg") :
+        root.glyph == "search" ? @image-url("icons/search.svg") :
+        root.glyph == "send" ? @image-url("icons/send.svg") :
+        root.glyph == "settings" ? @image-url("icons/settings.svg") :
+        root.glyph == "spam" ? @image-url("icons/spam.svg") :
+        root.glyph == "star" ? @image-url("icons/star.svg") :
+        root.glyph == "trash" ? @image-url("icons/trash.svg") :
+        root.glyph == "user" ? @image-url("icons/user.svg") :
+        @image-url("icons/info.svg");
+}

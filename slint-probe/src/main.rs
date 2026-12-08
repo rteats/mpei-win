@@ -2,6 +2,7 @@ use chrono::{Datelike, Days, Local, NaiveDate};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
 slint::include_modules!();
+mod bars_demo;
 
 const WEEKDAYS: [&str; 6] = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
 
@@ -24,7 +25,14 @@ fn set_week(ui: &MainWindow, date: NaiveDate) {
         .collect::<Vec<_>>();
 
     ui.set_week_days(ModelRc::new(VecModel::from(days)));
-    ui.set_week_label(format!("{} — {}", monday.format("%d.%m.%Y"), saturday.format("%d.%m.%Y")).into());
+    let months = ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
+    let week_label = if monday.month() == saturday.month() {
+        format!("{}–{} {}", monday.day(), saturday.day(), months[monday.month0() as usize])
+    } else {
+        format!("{} {} – {} {}", monday.day(), months[monday.month0() as usize], saturday.day(), months[saturday.month0() as usize])
+    };
+    ui.set_week_label(week_label.into());
+    ui.set_today_number(today.day() as i32);
     ui.set_week_year(monday.year());
     ui.set_week_month(monday.month() as i32);
     ui.set_week_day(monday.day() as i32);
@@ -33,6 +41,7 @@ fn set_week(ui: &MainWindow, date: NaiveDate) {
 
 fn main() -> Result<(), slint::PlatformError> {
     let ui = MainWindow::new()?;
+    bars_demo::init(&ui);
     set_week(&ui, Local::now().date_naive());
 
     let weak = ui.as_weak();

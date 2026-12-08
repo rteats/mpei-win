@@ -1,0 +1,414 @@
+import { LineEdit, ScrollView, DatePickerPopup } from "std-widgets.slint";
+import { Theme, DemoSession } from "theme.slint";
+import { Icon } from "icon.slint";
+import { ToolButton, Heading, Rule } from "widgets.slint";
+
+export struct WeekDay { label: string, today: bool }
+struct Slot { start-time: string, end-time: string }
+struct Lesson { subject: string, kind: string, room: string, teacher: string, glyph: string, accent: color }
+struct Target { name: string, category: int, glyph: string }
+
+component MatrixHeader inherits Rectangle {
+    in property <string> label: "";
+    in property <bool> today: false;
+    in property <bool> clock: false;
+    background: root.today ? Theme.selected : Theme.surface;
+    Text {
+        visible: !root.clock;
+        text: root.label;
+        color: root.today ? Theme.text : Theme.muted;
+        font-size: 12px;
+        font-weight: root.today ? 600 : 400;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    Icon { visible: root.clock; glyph: "clock"; width: 15px; height: 15px; }
+    Rectangle { width: 1px; x: parent.width - 1px; background: Theme.border; }
+    Rectangle { y: parent.height - (root.today ? 2px : 1px); height: root.today ? 2px : 1px; background: root.today ? Theme.blue : Theme.border; }
+}
+
+component TimeCell inherits Rectangle {
+    in property <int> number;
+    in property <Slot> slot;
+    background: Theme.table;
+    Rectangle { width: 1px; x: parent.width - 1px; background: Theme.border; }
+    Rectangle { height: 1px; y: parent.height - 1px; background: Theme.border; }
+    Text { x: 4px; y: parent.height / 2 - 15px; text: "\{root.number}"; color: Theme.faint; font-size: 10px; }
+    Text { x: 17px; y: parent.height / 2 - 16px; text: root.slot.start-time; color: Theme.text; font-size: 12px; }
+    Text { x: 17px; y: parent.height / 2 + 1px; text: root.slot.end-time; color: Theme.faint; font-size: 10px; }
+}
+
+component LessonCell inherits Rectangle {
+    in property <Lesson> lesson;
+    in property <bool> today: false;
+    in property <bool> selected: false;
+    callback activated();
+
+    background: root.today ? Theme.hover : Theme.table;
+    Rectangle { width: 1px; x: parent.width - 1px; background: Theme.border; }
+    Rectangle { height: 1px; y: parent.height - 1px; background: Theme.border; }
+    if !root.lesson.subject.is-empty: Rectangle {
+        x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px;
+        border-radius: 3px;
+        border-width: root.selected || focus.has-focus ? 1px : 0px;
+        border-color: Theme.muted;
+        background: root.selected || hit.has-hover ? Theme.selected : Theme.surface;
+        accessible-role: button;
+        accessible-label: root.lesson.subject + " · " + root.lesson.kind + " · " + root.lesson.room;
+        accessible-action-default => { root.activated(); }
+        Text {
+            x: 6px; y: 5px;
+            width: parent.width - 12px;
+            height: parent.height - 23px;
+            text: root.lesson.subject;
+            color: Theme.text;
+            font-size: 12px;
+            wrap: word-wrap;
+            max-lines: 2;
+            overflow: elide;
+        }
+        Icon {
+            x: 6px; y: parent.height - 17px;
+            glyph: root.lesson.glyph; tint: root.lesson.accent;
+            width: 12px; height: 12px;
+        }
+        Text {
+            x: 24px; y: parent.height - 18px;
+            width: parent.width - 30px;
+            text: root.lesson.room; font-size: 11px; color: Theme.muted;
+            overflow: elide;
+        }
+        focus := FocusScope {
+            width: 100%; height: 100%;
+            key-pressed(ev) => {
+                if (ev.text == Key.Return || ev.text == " ") { root.activated(); return accept; }
+                return reject;
+            }
+            hit := TouchArea { mouse-cursor: pointer; clicked => { root.activated(); } }
+        }
+        Tooltip { text: root.lesson.subject + " · " + root.lesson.kind + " · " + root.lesson.room; }
+    }
+}
+
+component DetailLine inherits HorizontalLayout {
+    in property <string> glyph;
+    in property <string> value;
+    in property <color> tint: Theme.muted;
+    height: 25px; spacing: 8px;
+    Icon { glyph: root.glyph; tint: root.tint; width: 15px; height: 15px; }
+    Text { text: root.value; color: Theme.text; font-size: Theme.font; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+}
+
+export component SchedulePage inherits Rectangle {
+    in property <int> week-year;
+    in property <int> week-month;
+    in property <int> week-day;
+    in property <int> today-number;
+    in property <string> week-label;
+    in property <bool> alternate-week;
+    in property <[WeekDay]> week-days;
+    callback shift-week(int);
+    callback jump-today();
+    callback choose-date(int, int, int);
+    background: Theme.canvas;
+
+    property <int> target-index: 0;
+    property <[Target]> targets: [
+        {name:"А-00-26",category:1,glyph:"group"},
+        {name:"А-00-25",category:1,glyph:"group"},
+        {name:"Б-00-26",category:1,glyph:"group"},
+        {name:"Иванов И. И.",category:2,glyph:"user"},
+        {name:"Петрова А. С.",category:2,glyph:"user"},
+        {name:"А-312",category:3,glyph:"pin"},
+        {name:"В-301",category:3,glyph:"pin"},
+    ];
+    property <bool> fav-a: true;
+    property <bool> fav-b: false;
+    property <bool> fav-c: true;
+    property <bool> fav-d: true;
+    property <bool> fav-e: false;
+    property <bool> fav-f: false;
+    property <bool> fav-g: false;
+    pure function is-favorite(i: int) -> bool {
+        return i==0 ? root.fav-a : i==1 ? root.fav-b : i==2 ? root.fav-c : i==3 ? root.fav-d : i==4 ? root.fav-e : i==5 ? root.fav-f : root.fav-g;
+    }
+    function star(i: int) {
+        if (i==0) { root.fav-a = !root.fav-a; }
+        else if (i==1) { root.fav-b = !root.fav-b; }
+        else if (i==2) { root.fav-c = !root.fav-c; }
+        else if (i==3) { root.fav-d = !root.fav-d; }
+        else if (i==4) { root.fav-e = !root.fav-e; }
+        else if (i==5) { root.fav-f = !root.fav-f; }
+        else { root.fav-g = !root.fav-g; }
+    }
+    property <int> picker-mode: 0;
+    property <string> query: "";
+    property <int> filter:0;
+    property <int> highlighted-target:-1;
+    pure function next-result(i: int, direction: int) -> int {
+        return direction>0 ?
+            (i<0&&root.matches(0)?0:i<1&&root.matches(1)?1:i<2&&root.matches(2)?2:i<3&&root.matches(3)?3:i<4&&root.matches(4)?4:i<5&&root.matches(5)?5:i<6&&root.matches(6)?6:i) :
+            (i>6&&root.matches(6)?6:i>5&&root.matches(5)?5:i>4&&root.matches(4)?4:i>3&&root.matches(3)?3:i>2&&root.matches(2)?2:i>1&&root.matches(1)?1:i>0&&root.matches(0)?0:i);
+    }
+    pure function matches(i: int) -> bool {
+        return root.picker-mode == 2 && root.query.is-empty ? root.is-favorite(i) :
+            (root.filter == 0 || root.filter == root.targets[i].category) &&
+            (root.query.is-empty || root.targets[i].name.to-lowercase().replace-all(root.query.to-lowercase(), "") != root.targets[i].name.to-lowercase());
+    }
+    function select-target(i: int) {
+        root.target-index = i;
+        root.picker-mode = 0;
+        root.detail-open = false;
+    }
+    function open-picker(mode: int) {
+        root.detail-open = false;
+        root.picker-mode = root.picker-mode == mode ? 0 : mode;
+        if (mode == 2) { root.query = ""; root.filter = 0; }
+        root.highlighted-target=-1;
+    }
+    property <bool> detail-open: false;
+    property <int> detail-row: 0;
+    property <int> detail-col: 0;
+    property <length> detail-x: 0px;
+    property <length> detail-y: 0px;
+    property <bool> narrow-detail: root.width < 460px || root.height < 270px;
+    property <Lesson> detail-lesson: root.lessons[root.lesson-index(root.detail-row,root.detail-col)];
+    property <[Slot]> slots: [
+        {start-time:"09:20",end-time:"10:55"},{start-time:"11:10",end-time:"12:45"},
+        {start-time:"13:45",end-time:"15:20"},{start-time:"15:35",end-time:"17:10"},
+        {start-time:"17:20",end-time:"18:55"},{start-time:"19:05",end-time:"20:40"},
+    ];
+    property <[Lesson]> lessons: [
+        {subject:"",kind:"",room:"",teacher:"",glyph:"",accent:transparent},
+        {subject:"Схемотехника",kind:"Лекция",room:"А-312",teacher:"Иванов И. И.",glyph:"lecture",accent:Theme.blue},
+        {subject:"Базы данных",kind:"Лабораторная",room:"В-301",teacher:"Петрова А. С.",glyph:"lab",accent:Theme.green},
+        {subject:"Схемотехника",kind:"Практика",room:"А-312",teacher:"Иванов И. И.",glyph:"practice",accent:Theme.amber},
+        {subject:"Электротехника",kind:"Лекция",room:"Б-205",teacher:"Сидоров В. П.",glyph:"lecture",accent:Theme.blue},
+        {subject:"Высшая математика",kind:"Лекция",room:"А-201",teacher:"Петрова А. С.",glyph:"lecture",accent:Theme.blue},
+        {subject:"Правоведение",kind:"Практика",room:"А-320",teacher:"Сидоров В. П.",glyph:"practice",accent:Theme.amber},
+        {subject:"ЭДФКС",kind:"Практика",room:"Спортзал",teacher:"Орлова О. В.",glyph:"practice",accent:Theme.amber},
+        {subject:"Физика",kind:"Лабораторная",room:"А-201",teacher:"Иванов И. И.",glyph:"lab",accent:Theme.green},
+        {subject:"Базы данных",kind:"Лекция",room:"Б-205",teacher:"Петрова А. С.",glyph:"lecture",accent:Theme.blue},
+        {subject:"Информатика",kind:"Лабораторная",room:"В-407",teacher:"Петрова А. С.",glyph:"lab",accent:Theme.green},
+    ];
+    property <[int]> matrix-a: [
+        0,1,0,7,2,0, 0,7,0,3,2,0, 5,9,0,0,4,0,
+        8,0,0,0,6,0, 0,0,10,0,0,0, 0,0,0,0,0,0,
+    ];
+    property <[int]> matrix-b: [
+        1,0,4,0,2,0, 3,2,8,0,2,0, 0,2,0,1,7,0,
+        0,6,0,3,0,0, 0,0,0,9,0,0, 0,0,0,0,0,0,
+    ];
+    property <[int]> matrix-c: [
+        0,3,0,1,0,0, 4,3,0,8,2,0, 0,0,9,0,2,0,
+        6,0,2,0,0,0, 0,0,0,0,4,0, 0,0,0,0,0,0,
+    ];
+    property <[int]> matrix: root.target-index == 0 ? (root.alternate-week ? root.matrix-b : root.matrix-a) :
+        root.target-index == 1 || root.target-index == 3 || root.target-index == 5 ? root.matrix-c : root.matrix-b;
+    pure function lesson-index(r: int, c: int) -> int {
+        return root.targets[root.target-index].category==2 && root.lessons[root.matrix[r*6+c]].teacher!=root.targets[root.target-index].name ? 0 :
+            root.targets[root.target-index].category==3 && root.lessons[root.matrix[r*6+c]].room!=root.targets[root.target-index].name ? 0 : root.matrix[r*6+c];
+    }
+    property <bool> compact-toolbar: root.width < 680px;
+    property <length> time-width: 65px;
+    property <length> header-height: 28px;
+    property <length> row-height: max(56px, min(64px, (root.height - toolbar.height - 30px - root.header-height)/6));
+    property <length> matrix-height: root.header-height + 6*root.row-height;
+
+    date-picker := DatePickerPopup {
+        title: "Выберите дату";
+        date: {year:root.week-year,month:root.week-month,day:root.week-day};
+        x: (root.width-self.width)/2; y: (root.height-self.height)/2;
+        close-policy: no-auto-close;
+        accepted(date) => { root.choose-date(date.year,date.month,date.day); date-picker.close(); root.detail-open = false; }
+        canceled => { date-picker.close(); }
+    }
+
+    toolbar := Rectangle {
+        x: Theme.pad; y: Theme.pad; width: parent.width - 2*Theme.pad;
+        height: root.compact-toolbar ? 60px : 28px;
+        HorizontalLayout {
+            x: 0px; y: 0px; width: root.compact-toolbar ? parent.width : parent.width;
+            height: 28px; spacing: 4px;
+            Heading { text:"Расписание"; }
+            ToolButton { label: root.targets[root.target-index].name; glyph: "down"; hint:"Выбрать расписание"; activated => { root.open-picker(2); } }
+            ToolButton { glyph:"search"; hint:"Поиск"; plain:true; activated => { root.open-picker(1); } }
+            ToolButton { glyph:"star"; hint:"Избранное"; plain:true; activated => { root.open-picker(2); } }
+            Rectangle { horizontal-stretch: 1; }
+            if !root.compact-toolbar: ToolButton { glyph:"prev"; hint:"Предыдущая неделя"; activated => { root.shift-week(-1); root.detail-open=false; } }
+            if !root.compact-toolbar: ToolButton { label:root.week-label; glyph:"down"; hint:"К дате"; activated => { date-picker.show(); } }
+            if !root.compact-toolbar: ToolButton { glyph:"next"; hint:"Следующая неделя"; activated => { root.shift-week(1); root.detail-open=false; } }
+            if !root.compact-toolbar: ToolButton { glyph:"calendar"; icon-number:"\{root.today-number}"; hint:"Сегодня (\{root.today-number})"; plain:true; activated => { root.jump-today(); root.detail-open=false; } }
+            if !root.compact-toolbar: ToolButton { glyph:"refresh"; hint:"Обновить"; plain:true; activated => { DemoSession.notice = "Расписание обновлено (демо)"; } }
+        }
+        if root.compact-toolbar: HorizontalLayout {
+            x:0px; y:32px; width:parent.width; height:28px; spacing:4px;
+            ToolButton { glyph:"prev"; hint:"Предыдущая неделя"; activated => { root.shift-week(-1); root.detail-open=false; } }
+            ToolButton { glyph:"down"; label:root.week-label; hint:"К дате"; activated => { date-picker.show(); } }
+            ToolButton { glyph:"next"; hint:"Следующая неделя"; activated => { root.shift-week(1); root.detail-open=false; } }
+            Rectangle { horizontal-stretch:1; }
+            ToolButton { glyph:"calendar"; icon-number:"\{root.today-number}"; hint:"Сегодня"; plain:true; activated => { root.jump-today(); root.detail-open=false; } }
+            ToolButton { glyph:"refresh"; hint:"Обновить"; plain:true; activated => { DemoSession.notice="Расписание обновлено (демо)"; } }
+        }
+    }
+
+    matrix-frame := Rectangle {
+        x: Theme.pad; y: toolbar.y + toolbar.height + 8px;
+        width: root.width - 2*Theme.pad;
+        height: max(1px, root.height - self.y - Theme.pad);
+        background: Theme.table;
+        clip: true;
+        // The time column is outside the horizontal scroll area.
+        Rectangle {
+            x:0px; y:0px; width:root.time-width; height:parent.height; clip:true;
+            Rectangle {
+                x:0px; y:days-scroll.content-y; width:parent.width; height:root.matrix-height;
+                MatrixHeader { x:0px; y:0px; width:parent.width; height:root.header-height; clock:true; }
+                for time-slot[r] in root.slots: TimeCell {
+                    x:0px; y:root.header-height + r*root.row-height;
+                    width:parent.width; height:root.row-height;
+                    number:r+1; slot:time-slot;
+                }
+            }
+        }
+        days-scroll := ScrollView {
+            x:root.time-width; y:0px;
+            width:parent.width - root.time-width; height:parent.height;
+            property <length> day-width: max(105px, (self.width - 16px)/6);
+            content-width: self.day-width*6;
+            content-height: root.matrix-height;
+            Rectangle {
+                x:0px; y:0px; width:days-scroll.content-width; height:days-scroll.content-height;
+                for weekday[c] in root.week-days: MatrixHeader {
+                    x:c*days-scroll.day-width; y:0px; width:days-scroll.day-width; height:root.header-height;
+                    label:weekday.label; today:weekday.today;
+                }
+                for r in 6: Rectangle {
+                    x:0px; y:root.header-height + r*root.row-height; width:parent.width; height:root.row-height;
+                    for weekday[c] in root.week-days: LessonCell {
+                        x:c*days-scroll.day-width; y:0px; width:days-scroll.day-width; height:root.row-height;
+                        lesson:root.lessons[root.lesson-index(r,c)]; today:weekday.today;
+                        selected:root.detail-open && root.detail-row == r && root.detail-col == c;
+                        activated => {
+                            root.detail-row=r; root.detail-col=c;
+                            root.detail-x=self.absolute-position.x-root.absolute-position.x;
+                            root.detail-y=self.absolute-position.y-root.absolute-position.y+self.height;
+                            root.detail-open=true; root.picker-mode=0;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Same detail content adapts from anchored popover to a full-page inspector.
+    if root.detail-open: FocusScope {
+        width:100%; height:100%;
+        capture-key-pressed(ev) => { if (ev.text==Key.Escape) { root.detail-open=false; return accept; } return reject; }
+        TouchArea { clicked => { root.detail-open=false; } }
+        Rectangle {
+            x:root.narrow-detail ? 0px : max(8px,min(root.detail-x,root.width-self.width-8px));
+            y:root.narrow-detail ? 0px : max(8px,min(root.detail-y,root.height-self.height-8px));
+            width:root.narrow-detail ? root.width : min(330px,root.width-16px);
+            height:root.narrow-detail ? root.height : 200px;
+            background:Theme.raised; border-color:Theme.border; border-width:1px; border-radius:root.narrow-detail ? 0px : 6px;
+            TouchArea {}
+            VerticalLayout {
+                padding:12px; spacing:5px; alignment:start;
+                HorizontalLayout {
+                    height:30px; spacing:5px;
+                    if root.narrow-detail: ToolButton { glyph:"prev"; hint:"Назад"; plain:true; activated => { root.detail-open=false; } }
+                    Heading { text:root.detail-lesson.subject; horizontal-stretch:1; }
+                    if !root.narrow-detail: ToolButton { glyph:"close"; hint:"Закрыть"; plain:true; activated => { root.detail-open=false; } }
+                }
+                DetailLine { glyph:root.detail-lesson.glyph; tint:root.detail-lesson.accent; value:root.detail-lesson.kind; }
+                Rule {}
+                DetailLine { glyph:"clock"; value:root.slots[root.detail-row].start-time+" – "+root.slots[root.detail-row].end-time; }
+                DetailLine { glyph:"pin"; value:root.detail-lesson.room; }
+                DetailLine { glyph:"user"; value:root.detail-lesson.teacher; }
+                Rectangle { vertical-stretch:1; }
+            }
+        }
+    }
+
+    // Shared compact search/favorites picker. In-memory demo only.
+    if root.picker-mode != 0: FocusScope {
+        width:100%; height:100%;
+        capture-key-pressed(ev) => { if (ev.text==Key.Escape) { root.picker-mode=0; return accept; } return reject; }
+        TouchArea { clicked => { root.picker-mode=0; } }
+        Rectangle {
+            x:max(8px,min(105px,root.width-self.width-8px));
+            y: min(toolbar.height + 15px, max(5px,root.height-self.height-5px));
+            width:min(350px,root.width-16px);
+            height:min(300px,root.height-12px);
+            background:Theme.raised; border-radius:6px; border-width:1px; border-color:Theme.border;
+            TouchArea {}
+            VerticalLayout {
+                padding:9px; spacing:5px;
+                HorizontalLayout {
+                    height:30px; spacing:4px;
+                    LineEdit {
+                        text <=> root.query;
+                        placeholder-text:"Поиск расписания";
+                        font-size:Theme.font;
+                        horizontal-stretch:1;
+                        init => { self.focus(); }
+                        edited(value) => { root.highlighted-target=-1; }
+                        key-pressed(ev) => {
+                            if (ev.text==Key.DownArrow) { root.highlighted-target=root.next-result(root.highlighted-target,1); return accept; }
+                            if (ev.text==Key.UpArrow) { root.highlighted-target=root.next-result(root.highlighted-target<0?7:root.highlighted-target,-1); return accept; }
+                            return reject;
+                        }
+                        accepted(value) => {
+                            if (root.highlighted-target>=0 && root.matches(root.highlighted-target)) { root.select-target(root.highlighted-target); }
+                            else if (root.matches(0)) { root.select-target(0); }
+                            else if (root.matches(1)) { root.select-target(1); }
+                            else if (root.matches(2)) { root.select-target(2); }
+                            else if (root.matches(3)) { root.select-target(3); }
+                            else if (root.matches(4)) { root.select-target(4); }
+                            else if (root.matches(5)) { root.select-target(5); }
+                            else if (root.matches(6)) { root.select-target(6); }
+                        }
+                    }
+                    ToolButton { glyph:"close"; hint:"Закрыть"; plain:true; activated => { root.picker-mode=0; } }
+                }
+                if root.picker-mode==1 || !root.query.is-empty: HorizontalLayout {
+                    height:26px; spacing:2px;
+                    for label[i] in ["Все","Группы","Преподаватели","Аудитории"]: ToolButton {
+                        label:label; active:root.filter==i; plain:true;
+                        activated => { root.filter=i; root.highlighted-target=-1; }
+                    }
+                    Rectangle { horizontal-stretch:1; }
+                }
+                if root.picker-mode==2 && root.query.is-empty: Text { height:22px; text:"Избранное"; color:Theme.muted; font-size:12px; }
+                ScrollView {
+                    vertical-stretch:1;
+                    horizontal-scrollbar-policy:always-off;
+                    VerticalLayout {
+                        spacing:2px;
+                        for target[i] in root.targets: Rectangle {
+                            height:root.matches(i) ? 34px : 0px;
+                            visible:root.matches(i);
+                            HorizontalLayout {
+                                spacing:3px;
+                                ToolButton {
+                                    label:target.name; glyph:target.glyph;
+                                    active:root.highlighted-target==i || (root.highlighted-target<0 && root.target-index==i); plain:true;
+                                    horizontal-stretch:1;
+                                    activated => { root.select-target(i); }
+                                }
+                                ToolButton { glyph:"star"; hint:root.is-favorite(i) ? "Убрать из избранного" : "В избранное";
+                                    icon-color:root.is-favorite(i) ? Theme.amber : Theme.muted;
+                                    plain:true; activated => { root.star(i); }
+                                }
+                            }
+                        }
+                        if !(root.matches(0)||root.matches(1)||root.matches(2)||root.matches(3)||root.matches(4)||root.matches(5)||root.matches(6)): Text {
+                            height:30px; text:"Нет совпадений"; color:Theme.muted; font-size:12px;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

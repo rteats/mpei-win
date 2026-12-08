@@ -1,0 +1,48 @@
+export struct Discipline {
+    name: string,
+    assessment: string,
+    teacher: string,
+    marks: [int],
+    score: string,
+    final-mark: string,
+}
+export struct ControlActivity {
+    name: string,
+    week: int,
+    weight: int,
+    mark: int,
+    planned: int,
+}
+export struct WeeklyRow { name: string, marks: [int] }
+export struct AttendanceRow {
+    name: string,
+    classes: int,
+    missed: int,
+    percent: string,
+    planned: int,
+    plan-percent: string,
+}
+export struct ControlRow {
+    subject-index: int,
+    subject: string,
+    activity: string,
+    week: int,
+    weight: int,
+    mark: int,
+}
+
+export global BarsData {
+    in property <[Discipline]> disciplines: [];
+    in property <[ControlActivity]> activities: [];
+    in property <[WeeklyRow]> weekly: [];
+    in property <[AttendanceRow]> attendance: [];
+    in property <[ControlRow]> controls: [];
+    in property <int> selected-index: -1;
+    in property <int> graded: 0;
+    in property <bool> can-plan: false;
+    in property <string> forecast: "—";
+    in property <bool> target-met: false;
+    callback select(int);
+    callback choose-grade(int, int);
+    callback recommend();
+}

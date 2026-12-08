@@ -1,6 +1,8 @@
 # MPEI Lite — Slint visual probe
 
-This is a disposable, offline UI experiment, not the application. No network calls, real student data, credentials, WebView, GPUI, or CI. The Rust and Python service probes are unchanged.
+This is an offline, interactive design experiment, **not the production application**. All academic records, messages, accounts and settings are invented. The Rust and Python service probes are unchanged. No network calls, real credentials, WebView, GPUI or CI.
+
+The approved sketches and decisions are in [docs/design](../docs/design/README.md).
 
 ## Run on Windows
 
@@ -17,25 +19,31 @@ $env:SLINT_LIVE_PREVIEW = "1"
 cargo run --manifest-path slint-probe/Cargo.toml --features slint/live-preview
 ```
 
-Edit and save `slint-probe/ui/main.slint` during live preview. Changes to the Rust-facing API or Rust code still require restarting/rebuilding. Close the running probe before switching modes. First compilation will download and build the dependencies.
+Edit and save the relevant file in `slint-probe/ui/`. Rust code and Rust-facing API changes require rebuilding. Close the running probe before switching modes. The first compilation will download and build dependencies.
 
-Slint 1.19.1 with the Winit backend, FemtoVG and software renderers; Chrono provides real local calendar navigation. No Qt or browser runtime. If the graphics driver has trouble, run with `$env:SLINT_BACKEND = "winit-software"`.
+Slint 1.19.1 with Winit, FemtoVG and software renderers; Chrono provides real local calendar navigation. No Qt or browser runtime. For graphics troubleshooting try `$env:SLINT_BACKEND = "winit-software"`.
 
-## Compact matrix (second visual iteration)
+## What to try
 
-**Design record:** [agreed design decisions and sketches](../docs/design/README.md) describe the next iteration and supersede the visual choices below. The following describes the existing probe.
+- **Schedule:** compact six-day matrix, fixed time column, icon-coded lesson types, anchored lesson details, shared search/favorites picker, groups/teachers/rooms, week navigation and date picker. The dates are real; the timetable is fictional.
+- **BARS:** disciplines, weekly grades, attendance, control activities; select a discipline and resize until its detail replaces the list. Actual and forecast grades occupy the same column. The first demo discipline recommends a 5 for the remaining activity (forecast 4.35); change it to a 4 (4.15). The recommendation is a local example using weighted five-point marks and target 4.20, not an assertion about actual BARS rules.
+- **Mail:** folder navigation, local search, list/reader, unread markers, attachment appearance, reply/forward and draft editor. Wide view shows three panes; medium hides the dedicated folders pane; narrow opens a reader in place of the list. Send and attachment actions are mock-only and perform no file or network operations.
+- **Settings:** dark/light/system palette, mock connection state, notification preferences, and local informational dialogs.
 
-The schedule uses a 44px icon rail, 13px base text, 27px toolbar, 28px matrix header, 62px lesson rows, subtle one-pixel gridlines, and muted lesson-type accents. These are logical pixels and follow the OS DPI scale. Six weekday columns share a numbered time column. The matrix scrolls on smaller windows.
+The rail and typography stay at desktop scale (44px rail, 13px text, 28px toolbar). Window size is in logical pixels; OS DPI scaling is respected. Pages stay instantiated when navigating, and mock state is in-memory only. Actual login, persistence across restarts, refresh, notifications, downloads, sending and updates are deliberately not implemented.
 
-- Search filters three invented group identifiers; selecting a result switches demo data.
-- Favorites opens a compact panel: select a saved group or add/remove the current group. This state is in-memory only.
-- Previous/next week, Today, and a date picker use the actual calendar; all lesson content is still static demo data. The first demo group alternates example timetables by week parity.
-- Refresh updates a local demo status/count; it does not contact a server.
-- Click a lesson to read its full label, type, room and time in the status line.
-- Grades, mail and settings are intentional placeholders.
+## Source layout
 
-The `Design` global contains the palette, corner radius, sidebar width, text size, row height and padding. Everything visual is in the same Slint file to keep iteration simple. Normal title bar is controlled by the operating system.
+- `ui/main.slint`: window and navigation
+- `ui/theme.slint`, `ui/widgets.slint`, `ui/icon.slint`: shared tokens / controls / icons
+- `ui/schedule.slint`, `ui/bars.slint`, `ui/mail.slint`, `ui/settings.slint`: screen layouts
+- `src/main.rs`: calendar controller
+- `src/bars_demo.rs`, `ui/bars-data.slint`: mock grades, reports, and forecast logic
 
-Send a screenshot and the desired adjustments. Do not connect the HTTP probes until we agree on the design language.
+The forecast has small offline Rust tests:
 
-UI built with [Slint](https://slint.dev/). See [Slint licensing](https://slint.dev/pricing) and [live preview docs](https://docs.slint.dev/latest/docs/slint/guide/tooling/live-preview/).
+```powershell
+cargo test --manifest-path slint-probe/Cargo.toml
+```
+
+UI probe source is for review on Windows. The current editing environment does not have the Rust/Slint compiler, so this iteration still needs a local compile and visual check. Do not integrate the actual service clients until the design is accepted.
