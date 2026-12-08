@@ -121,3 +121,16 @@ export component SignedOut inherits Rectangle {
         }
     }
 }
+
+// Absolute pointer position prevents a moving divider from accumulating drag error.
+export component DragDivider inherits Rectangle {
+    callback dragged-at(length);
+    property <length> grab-offset:0px;
+    background:transparent;
+    Rectangle { width:hit.has-hover||hit.pressed?2px:1px;height:100%;background:hit.has-hover||hit.pressed?Theme.muted:Theme.border; }
+    hit:=TouchArea {
+        mouse-cursor:col-resize;
+        pointer-event(event)=>{if(event.button==PointerEventButton.left&&event.kind==PointerEventKind.down){root.grab-offset=self.mouse-x - root.width/2;}}
+        moved=>{if(self.pressed){root.dragged-at(root.absolute-position.x+self.mouse-x - root.grab-offset);}}
+    }
+}

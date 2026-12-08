@@ -169,7 +169,7 @@ fn matrix(classes: &[Class], monday: NaiveDate) -> (Vec<ScheduleRow>, i32, usize
     }
     let mut offset = 0;
     let rows = by_slot.into_iter().map(|((start,end), cells)| {
-        let units = cells.iter().map(Vec::len).max().unwrap_or(0).max(1) as i32;
+        let units = 1; // one compact row; every lesson remains in the cell model
         let row = ScheduleRow { slot:Slot { start_time:start.into(),end_time:end.into() }, offset, units,
             cells:model(cells.into_iter().take(days).map(|lessons| ScheduleCell {lessons:model(lessons)}).collect()) };
         offset += units; row
@@ -300,6 +300,8 @@ mod tests {
         let monday=NaiveDate::from_ymd_opt(2026,12,7).unwrap();
         let data:Vec<Class>=serde_json::from_str(r#"[{"date":"2026.12.07","beginLesson":"09:20","endLesson":"10:55","discipline":"A"},{"date":"2026.12.07","beginLesson":"09:20:00","endLesson":"10:55:00","discipline":"B"},{"date":"2026.12.13","beginLesson":"17:20","endLesson":"18:55","discipline":"C"}]"#).unwrap();
         let (rows,units,days,count)=matrix(&data,monday);
-        assert_eq!((units,days,count),(7,7,3));assert_eq!(rows[0].units,2);assert_eq!(rows[1].offset,2);
+        assert_eq!((units,days,count),(6,7,3));assert_eq!(rows[0].units,1);assert_eq!(rows[1].offset,1);
+        use slint::Model;
+        assert_eq!(rows[0].cells.row_data(0).unwrap().lessons.row_count(),2);
     }
 }

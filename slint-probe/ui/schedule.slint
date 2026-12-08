@@ -60,6 +60,7 @@ component LessonCell inherits Rectangle {
     in property <Lesson> lesson;
     in property <bool> today: false;
     in property <bool> selected: false;
+    in property <int> extra: 0;
     callback activated();
 
     background: root.today ? Theme.hover : Theme.table;
@@ -92,9 +93,14 @@ component LessonCell inherits Rectangle {
         }
         Text {
             x: 24px; y: parent.height - 18px;
-            width: parent.width - 30px;
+            width: max(1px,parent.width - 30px - (root.extra>0 ? 30px : 0px));
             text: root.lesson.room; font-size: 11px; color: Theme.muted;
             overflow: elide;
+        }
+        if root.extra>0: Rectangle {
+            x:parent.width - 30px; y:parent.height - 19px; width:24px; height:15px;
+            border-radius:3px; background:Theme.selected;
+            Text { text:"+\{root.extra}"; color:Theme.muted; font-size:10px; horizontal-alignment:center; vertical-alignment:center; }
         }
         focus := FocusScope {
             width: 100%; height: 100%;
@@ -201,7 +207,9 @@ export component SchedulePage inherits Rectangle {
     property <length> detail-y: 0px;
     property <bool> narrow-detail: root.width < 460px || root.height < 270px;
     property <Lesson> detail-lesson: ScheduleData.live ? root.live-detail : root.lessons[root.lesson-index(root.detail-row,root.detail-col)];
-    property <Lesson> live-detail;
+    property <[Lesson]> live-details: [];
+    property <int> live-detail-index:0;
+    property <Lesson> live-detail: root.live-details[root.live-detail-index];
     property <string> live-detail-time;
     property <[Slot]> slots: [
         {start-time:"09:20",end-time:"10:55"},{start-time:"11:10",end-time:"12:45"},
@@ -346,11 +354,12 @@ export component SchedulePage inherits Rectangle {
                         background:root.week-days[c].today ? Theme.hover : Theme.table;
                         Rectangle { width:1px; x:parent.width - 1px; background:Theme.border; }
                         Rectangle { height:1px; y:parent.height - 1px; background:Theme.border; }
-                        for actual[k] in cell.lessons: LessonCell {
-                            x:0px; y:k*root.row-height; width:parent.width; height:root.row-height;
-                            lesson:actual; today:root.week-days[c].today;
+                        if cell.lessons.length>0: LessonCell {
+                            x:0px; y:0px; width:parent.width; height:root.row-height;
+                            lesson:cell.lessons[0]; extra:cell.lessons.length - 1; today:root.week-days[c].today;
                             activated => {
-                                root.live-detail=actual;
+                                root.live-details=cell.lessons; root.live-detail-index=0;
+                                root.detail-row=r;root.detail-col=c;
                                 root.live-detail-time=row.slot.start-time+" – "+row.slot.end-time;
                                 root.detail-x=self.absolute-position.x - root.absolute-position.x;
                                 root.detail-y=self.absolute-position.y - root.absolute-position.y+self.height;
@@ -379,7 +388,7 @@ export component SchedulePage inherits Rectangle {
             x:root.narrow-detail ? 0px : max(8px,min(root.detail-x,root.width - self.width - 8px));
             y:root.narrow-detail ? 0px : max(8px,min(root.detail-y,root.height - self.height - 8px));
             width:root.narrow-detail ? root.width : min(330px,root.width - 16px);
-            height:root.narrow-detail ? root.height : 200px;
+            height:root.narrow-detail ? root.height : min(root.height - 16px, root.live-details.length>1 ? 236px : 200px);
             background:Theme.raised; border-color:Theme.border; border-width:1px; border-radius:root.narrow-detail ? 0px : 6px;
             TouchArea {}
             VerticalLayout {
@@ -389,6 +398,12 @@ export component SchedulePage inherits Rectangle {
                     if root.narrow-detail: ToolButton { glyph:"prev"; hint:"Назад"; plain:true; activated => { root.detail-open=false; } }
                     Heading { text:root.detail-lesson.subject; horizontal-stretch:1; }
                     if !root.narrow-detail: ToolButton { glyph:"close"; hint:"Закрыть"; plain:true; activated => { root.detail-open=false; } }
+                }
+                if ScheduleData.live && root.live-details.length>1: HorizontalLayout {
+                    height:28px; spacing:5px; cross-axis-alignment:center;
+                    ToolButton { glyph:"prev"; hint:"Предыдущее занятие"; plain:true; enabled:root.live-detail-index>0; activated=>{root.live-detail-index-=1;} }
+                    Text { text:"\{root.live-detail-index+1} / \{root.live-details.length} · занятия в этой паре"; color:Theme.muted; font-size:11px; vertical-alignment:center; horizontal-stretch:1; }
+                    ToolButton { glyph:"next"; hint:"Следующее занятие"; plain:true; enabled:root.live-detail-index+1<root.live-details.length; activated=>{root.live-detail-index+=1;} }
                 }
                 DetailLine { glyph:root.detail-lesson.glyph; tint:root.detail-lesson.glyph=="lab"?Theme.green:root.detail-lesson.glyph=="practice"?Theme.amber:Theme.blue; value:root.detail-lesson.kind; }
                 Rule {}

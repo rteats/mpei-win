@@ -122,7 +122,7 @@ pub fn init(ui: &MainWindow) {
     g.set_weekly(model(data.iter().map(|s| {
         let mut marks = vec![0; 16];
         for a in &s.activities { if (1..=16).contains(&a.week) { marks[(a.week-1) as usize] = a.mark; } }
-        WeeklyRow { name: s.name.into(), marks: model(marks.into_iter().map(|m|if m==0 {"".into()}else{m.to_string().into()}).collect()) }
+        WeeklyRow { name: s.name.into(), marks:model(marks.into_iter().map(|m|crate::bars_live::weekly_cell(&if m==0 {String::new()}else{m.to_string()})).collect()) }
     }).collect()));
     let attendance = [(28,2),(24,0),(26,4),(12,1),(24,2),(16,0)];
     g.set_attendance(model(data.iter().zip(attendance).map(|(s,(classes,missed))| AttendanceRow {

@@ -15,7 +15,9 @@ export struct ControlActivity {
     actual-text: string,
     weight-text: string,
 }
-export struct WeeklyRow { name: string, marks: [string] }
+export struct GradeToken { text: string, level: int, units: int }
+export struct WeeklyCell { tokens: [GradeToken] }
+export struct WeeklyRow { name: string, marks: [WeeklyCell] }
 export struct AttendanceRow {
     name: string,
     classes: string,
@@ -37,6 +39,9 @@ export struct ControlRow {
 }
 
 export global BarsData {
+    in property <bool> controls-have-weeks:true;
+    in property <bool> detail-has-weeks:true;
+    in property <int> week-cell-width:34;
     in property <[string]> week-columns: ["1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16"];
     in property <int> current-week-column: 13;
     in property <string> profile: "Группа А-00-26";

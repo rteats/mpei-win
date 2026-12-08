@@ -162,11 +162,19 @@ pub(super) fn snapshot(probe: &mut Probe, expected: Option<&str>, path: &Path, p
     session::save(path,&student,&probe.cookies)?;
     let doc=Html::parse_document(&page.body);
     let profile=doc.select(&select("#div-FormHeader .row .col-sm, #div-FormHeader .form-row .col-sm")).next().map(clean).unwrap_or_default();
+    let profile=format_profile(&profile);
     let semester=doc.select(&select("#ddl_StudyFilterSemester option[selected], .filter-option-inner-inner")).next().map(clean).unwrap_or_default();
     let summary_doc=Html::parse_document(&report.body);
     let grade_table=summary_doc.select(&select("#tableMarkSummary")).next().ok_or("Weekly table missing.")?;
     let attendance=summary_doc.select(&select("#tableSkipSummary")).next().map(report_rows).unwrap_or_default();
     Ok(super::authenticated::BarsSnapshot{disciplines:grades,weekly:report_rows(grade_table),attendance,profile,semester})
+}
+fn format_profile(raw:&str)->String{
+    let mut profile=raw.replace("Расписание Графики приёма","").replace("Подробнее ЖЦ Студента","");
+    for label in ["Почта:","Курс:","Уровень образования:","Направление:","Форма обучения:","Статус обучения:","Средний балл ПА:","Средний балл ЗК:","Окончание теоретического обучения:"] {
+        profile=profile.replace(label,&format!("\n{label}"));
+    }
+    profile.lines().map(str::trim).filter(|s|!s.is_empty()).collect::<Vec<_>>().join("\n")
 }
 fn report_rows(el: ElementRef<'_>) -> Vec<Vec<String>> {
     // Drop responsive duplicate rows; preserve empty cells and header positions.

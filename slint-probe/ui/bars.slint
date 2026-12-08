@@ -2,9 +2,10 @@ import { ScrollView, ComboBox } from "std-widgets.slint";
 import { Theme, DemoSession, AccountData } from "theme.slint";
 import { Icon } from "icon.slint";
 import { BarsData } from "bars-data.slint";
-import { Heading, ToolButton, GradeChip, Rule, SignedOut } from "widgets.slint";
+import { Heading, ToolButton, GradeChip, Rule, SignedOut, DragDivider } from "widgets.slint";
 
 component DisciplineList inherits Rectangle {
+    property <length> grade-width:100px;
     background: Theme.table;
     sc := ScrollView {
         width:100%; height:100%;
@@ -12,13 +13,14 @@ component DisciplineList inherits Rectangle {
         content-height: 28px + BarsData.disciplines.length * 45px;
         Rectangle {
             x:0px; y:0px; width:sc.content-width; height:sc.content-height;
-            property <length> grade-x: self.width - 196px;
+            property <length> grade-x: self.width - 96px - min(self.width - 210px,max(72px,root.grade-width));
             Text { x:9px; y:7px; text:"Дисциплина"; color:Theme.muted; font-size:11px; }
             Text { x:parent.grade-x; y:7px; text:"Оценки"; color:Theme.muted; font-size:11px; }
             Text { x:parent.width - 93px; y:7px; width:45px; text:"Балл"; color:Theme.muted; font-size:11px; horizontal-alignment:center; }
             Text { x:parent.width - 45px; y:7px; width:41px; text:"Итог"; color:Theme.muted; font-size:11px; horizontal-alignment:center; }
             for subject[i] in BarsData.disciplines: Rectangle {
                 x:2px; y:28px+i*45px; width:parent.width - 4px; height:43px;
+                property <length> grade-start:parent.grade-x - 2px;
                 background: BarsData.selected-index==i || hit.has-hover ? Theme.selected : Theme.surface;
                 border-radius:3px;
                 border-width: keys.has-focus ? 1px : 0px;
@@ -27,12 +29,12 @@ component DisciplineList inherits Rectangle {
                 accessible-label:subject.name;
                 accessible-action-default => { BarsData.select(i); }
                 Text {
-                    x:7px; y:5px; width:parent.width - 207px; text:subject.name;
+                    x:7px; y:5px; width:max(1px,parent.grade-start - 14px); text:subject.name;
                     font-size:Theme.font; color:Theme.text; overflow:elide;
                 }
-                Text { x:7px; y:23px; width:parent.width - 207px; text:subject.assessment; font-size:11px; color:Theme.muted; overflow:elide; }
+                Text { x:7px; y:23px; width:max(1px,parent.grade-start - 14px); text:subject.assessment; font-size:11px; color:Theme.muted; overflow:elide; }
                 Rectangle {
-                    x:parent.width - 194px; y:10px; width:93px; height:23px; clip:true;
+                    x:parent.grade-start; y:10px; width:max(1px,parent.width - 101px - self.x); height:23px; clip:true;
                     for mark[j] in subject.marks: GradeChip { x:j*23px; y:0px; grade:mark; }
                     if subject.marks.length==0: Text { text:"—"; color:Theme.faint; x:3px; }
                 }
@@ -44,6 +46,9 @@ component DisciplineList inherits Rectangle {
                     hit := TouchArea { mouse-cursor:pointer; clicked => { BarsData.select(i); } }
                 }
                 Tooltip { text:@markdown("\{subject.name}"); }
+            }
+            DragDivider { x:parent.grade-x - 4px; y:0px; width:8px;height:28px;
+                dragged-at(pos)=>{root.grade-width=max(72px,min(parent.width - 210px,parent.width - 96px - (pos - parent.absolute-position.x)));}
             }
         }
     }
@@ -85,14 +90,14 @@ component DisciplineDetail inherits Rectangle {
                 Tooltip { text:@markdown("Локальный прогноз по весам БАРС; не официальная оценка. Серые оценки можно изменить."); }
             }
             Text { x:11px; y:139px; text:"Название"; color:Theme.muted; font-size:11px; }
-            Text { x:parent.width - 145px; y:139px; width:35px; text:"Нед."; color:Theme.muted; font-size:11px; horizontal-alignment:center; }
+            if BarsData.detail-has-weeks: Text { x:parent.width - 145px; y:139px; width:35px; text:"Нед."; color:Theme.muted; font-size:11px; horizontal-alignment:center; }
             Text { x:parent.width - 108px; y:139px; width:42px; text:"Вес"; color:Theme.muted; font-size:11px; horizontal-alignment:center; }
             Text { x:parent.width - 63px; y:139px; width:53px; text:"Оценка"; color:Theme.muted; font-size:11px; horizontal-alignment:center; }
             for act[i] in BarsData.activities: Rectangle {
                 x:11px; y:158px+i*29px; width:parent.width - 22px; height:29px;
                 Rule { x:0px; y:0px; width:parent.width; }
-                Text { x:0px; width:parent.width - 140px; text:act.name; font-size:12px; color:Theme.text; overflow:elide; }
-                Text { x:parent.width - 134px; width:35px; text:act.week>0?"\{act.week}":"—"; font-size:11px; color:Theme.muted; horizontal-alignment:center; }
+                Text { x:0px; width:parent.width - (BarsData.detail-has-weeks?140px:103px); text:act.name; font-size:12px; color:Theme.text; overflow:elide; }
+                if BarsData.detail-has-weeks: Text { x:parent.width - 134px; width:35px; text:act.week>0?"\{act.week}":"—"; font-size:11px; color:Theme.muted; horizontal-alignment:center; }
                 Text { x:parent.width - 97px; width:42px; text:act.weight-text; font-size:11px; color:Theme.muted; horizontal-alignment:center; }
                 if act.mark>0: GradeChip { x:parent.width - 37px; grade:act.mark; }
                 if act.mark==0 && act.planned==0 && act.actual-text.is-empty: GradeChip { x:parent.width - 37px; grade:0; }
@@ -142,7 +147,7 @@ component WeeklyReport inherits Rectangle {
     }
     weekly-scroll := ScrollView {
         x:root.name-width;y:0px;width:parent.width - root.name-width;height:parent.height;
-        property <length> col-width:max(34px,(self.width - 16px)/max(1,BarsData.week-columns.length));
+        property <length> col-width:max(BarsData.week-cell-width*1px,(self.width - 16px)/max(1,BarsData.week-columns.length));
         content-width:self.col-width*BarsData.week-columns.length;content-height:root.matrix-height;
         Rectangle {
             x:0px;y:0px;width:weekly-scroll.content-width;height:weekly-scroll.content-height;
@@ -157,7 +162,14 @@ component WeeklyReport inherits Rectangle {
                 Rule { x:0px;y:0px;width:parent.width; }
                 for mark[w] in row.marks: Rectangle {
                     x:w*weekly-scroll.col-width;y:0px;width:weekly-scroll.col-width;height:parent.height;
-                    Text { text:mark;color:Theme.text;font-size:12px;horizontal-alignment:center;vertical-alignment:center;overflow:elide; }
+                    HorizontalLayout {
+                        alignment:center; cross-axis-alignment:center; spacing:2px;
+                        for token in mark.tokens: Rectangle {
+                            width:token.units*1px;height:20px;border-radius:3px;
+                            background:token.level==3?Theme.good-bg:token.level==2?Theme.warn-bg:token.level==1?Theme.bad-bg:transparent;
+                            Text {text:token.text;color:token.level==3?Theme.good-text:token.level==2?Theme.warn-text:token.level==1?Theme.bad-text:Theme.text;font-size:12px;horizontal-alignment:center;vertical-alignment:center;overflow:elide;}
+                        }
+                    }
                 }
             }
         }
@@ -196,16 +208,16 @@ component ControlReport inherits Rectangle {
         content-width:max(490px,self.width - 16px);content-height:30px+BarsData.controls.length*37px;
         Rectangle {
             x:0px;y:0px;width:sc.content-width;height:sc.content-height;
-            Text {x:8px;y:7px;text:"Нед.";color:Theme.muted;font-size:11px;}
-            Text {x:58px;y:7px;text:"Дисциплина";color:Theme.muted;font-size:11px;}
+            if BarsData.controls-have-weeks: Text {x:8px;y:7px;text:"Нед.";color:Theme.muted;font-size:11px;}
+            Text {x:BarsData.controls-have-weeks?58px:8px;y:7px;text:"Дисциплина";color:Theme.muted;font-size:11px;}
             Text {x:parent.width/2;y:7px;text:"Контрольное мероприятие";color:Theme.muted;font-size:11px;}
             Text {x:parent.width - 86px;y:7px;text:"Вес";color:Theme.muted;font-size:11px;}
             Text {x:parent.width - 40px;y:7px;text:"Балл";color:Theme.muted;font-size:11px;}
             for row[r] in BarsData.controls: Rectangle {
                 x:2px;y:30px+r*37px;width:parent.width - 4px;height:35px;
                 background:hit.has-hover?Theme.selected:Theme.surface;border-radius:3px;
-                Text {x:8px;text:row.week>0?"\{row.week}":"—";color:Theme.muted;font-size:12px;}
-                Text {x:58px;width:parent.width/2 - 65px;text:row.subject;color:Theme.text;font-size:12px;overflow:elide;}
+                if BarsData.controls-have-weeks: Text {x:8px;text:row.week>0?"\{row.week}":"—";color:Theme.muted;font-size:12px;}
+                Text {x:BarsData.controls-have-weeks?58px:8px;width:parent.width/2 - (BarsData.controls-have-weeks?65px:15px);text:row.subject;color:Theme.text;font-size:12px;overflow:elide;}
                 Text {x:parent.width/2;width:parent.width/2 - 95px;text:row.activity;color:Theme.text;font-size:12px;overflow:elide;}
                 Text {x:parent.width - 86px;text:row.weight-text;color:Theme.muted;font-size:11px;}
                 if row.mark>0 || row.actual-text.is-empty: GradeChip {x:parent.width - 34px;grade:row.mark;}
@@ -220,6 +232,7 @@ export component BarsPage inherits Rectangle {
     background:Theme.canvas;
     property <int> tab:0;
     property <bool> split:root.width>=775px;
+    property <float> list-share:0.47;
     property <bool> detail-visible:BarsData.selected-index>=0 && root.tab==0;
     property <bool> show-profile:false;
     out property <bool> modal-open: root.show-profile && DemoSession.bars-connected;
@@ -231,7 +244,7 @@ export component BarsPage inherits Rectangle {
         HorizontalLayout {
             x:0px;y:0px;width:parent.width;height:28px;spacing:9px;visible:!root.detail-visible||root.split;
             Heading {text:"БАРС";}
-            Text {text:"5 семестр";color:Theme.muted;font-size:12px;vertical-alignment:center;}
+            Text {text:AccountData.live?BarsData.semester:"5 семестр";color:Theme.muted;max-width:180px;overflow:elide;font-size:12px;vertical-alignment:center;}
             Rectangle {horizontal-stretch:1;}
             ToolButton {glyph:"user";hint:"Сведения об обучении";plain:true;activated=>{root.show-profile=!root.show-profile;}}
             ToolButton {glyph:"refresh";hint:"Обновить БАРС";plain:true;enabled:!AccountData.bars-busy;activated=>{if(AccountData.live){AccountData.refresh(1);}else{DemoSession.notice="БАРС обновлён (демо)";}}}
@@ -246,7 +259,7 @@ export component BarsPage inherits Rectangle {
         }
         Rectangle {
             x:0px;y:root.detail-visible&&!root.split?0px:68px;width:parent.width;height:max(1px,parent.height - self.y);
-            property <length> list-width:root.detail-visible&&root.split?self.width*0.47:self.width;
+            property <length> list-width:root.detail-visible&&root.split?max(305px,min(self.width - 345px,self.width*root.list-share)):self.width;
             DisciplineList {
                 x:0px;y:0px;width:parent.list-width;height:parent.height;
                 visible:root.tab==0 && (!root.detail-visible||root.split);
@@ -255,6 +268,9 @@ export component BarsPage inherits Rectangle {
                 x:root.split?parent.list-width+8px:0px;y:0px;
                 width:root.split?max(1px,parent.width - self.x):parent.width;height:parent.height;
                 narrow:!root.split;visible:root.detail-visible;
+            }
+            if root.detail-visible&&root.split: DragDivider {x:parent.list-width;y:0px;width:8px;height:100%;
+                dragged-at(pos)=>{root.list-share=max(305px,min(parent.width - 345px,pos - parent.absolute-position.x))/parent.width;}
             }
             WeeklyReport {width:100%;height:100%;visible:root.tab==1;}
             AttendanceReport {width:100%;height:100%;visible:root.tab==2;}
@@ -268,15 +284,20 @@ export component BarsPage inherits Rectangle {
         Rectangle{width:100%;height:100%;background:Theme.scrim;}
         TouchArea{clicked=>{root.dismiss-popup();}}
         Rectangle {
-            x:max(8px,root.width - 300px);y:44px;width:min(290px,root.width - 16px);height:138px;
+            x:max(8px,root.width - 352px);y:44px;width:min(342px,root.width - 16px);height:min(325px,root.height - 54px);clip:true;
             border-width:1px;border-color:Theme.border;border-radius:6px;background:Theme.raised;
             TouchArea{}
             VerticalLayout {
                 padding:10px;spacing:6px;
                 HorizontalLayout {Heading{text:AccountData.live?"Студент":"Студент (демо)";horizontal-stretch:1;} ToolButton{glyph:"close";hint:"Закрыть";plain:true;activated=>{root.dismiss-popup();}}}
-                Text {text:BarsData.profile;wrap:word-wrap;color:Theme.text;font-size:12px;}
-                Text {text:BarsData.semester;color:Theme.muted;font-size:12px;}
-                Rectangle {vertical-stretch:1;}
+                ScrollView {
+                    vertical-stretch:1; horizontal-scrollbar-policy:always-off;
+                    VerticalLayout {
+                        padding-right:6px;spacing:9px;
+                        Text{text:BarsData.profile;wrap:word-wrap;color:Theme.text;font-size:12px;}
+                        Text{text:BarsData.semester;wrap:word-wrap;color:Theme.muted;font-size:12px;}
+                    }
+                }
             }
         }
     }

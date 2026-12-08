@@ -1,4 +1,4 @@
-use crate::{AttendanceRow,BarsData,ControlActivity,ControlRow,Discipline,MainWindow,WeeklyRow};
+use crate::{AttendanceRow,BarsData,ControlActivity,ControlRow,Discipline,MainWindow,WeeklyRow,WeeklyCell,GradeToken};
 use mpei_rust_probe::authenticated::BarsSnapshot;
 use slint::{ComponentHandle,ModelRc,VecModel};
 use std::{cell::RefCell,rc::Rc};
@@ -21,6 +21,21 @@ fn weight(s:&str)->i32 {
     if !s.contains('%') && v<=1.0 {v*=100.0;}
     if v>0.0&&v<=100.0&&(v-v.round()).abs()<1e-6{v.round() as i32}else{0}
 }
+fn week_number(s:&str)->i32 {
+    let v=s.trim().to_lowercase();
+    let v=v.strip_prefix("неделя ").unwrap_or(&v).trim_end_matches(" нед.").trim_end_matches(" неделя").trim();
+    v.parse::<i32>().ok().filter(|n|(1..=53).contains(n)).unwrap_or(0)
+}
+pub(crate) fn weekly_cell(s:&str)->WeeklyCell {
+    let tokens=s.split_whitespace().filter(|v|!matches!(*v,"∅"|"—"|"-")).map(|v|{
+        let level=match v.replace(',',".").parse::<f64>() {
+            Ok(n) if (0.0..=5.0).contains(&n) => if n>=4.0{3}else if n>=3.0{2}else{1},
+            _=>0,
+        };
+        GradeToken{text:v.into(),level,units:(v.chars().count() as i32 * 7 + 7).clamp(18,76)}
+    }).collect();
+    WeeklyCell{tokens:model(tokens)}
+}
 fn assessment(name:&str)->bool{
     let l=name.to_lowercase();["экзамен","зачет","зачёт","аттестаци","дифференц"].iter().any(|w|l.contains(w))
 }
@@ -39,7 +54,7 @@ fn subject(title:&str,rows:&[Vec<String>])->Subject{
         if lower.starts_with("контрольная неделя")||lower.starts_with("промежуточная")||r.len()!=4||lower=="название"||lower.contains("наименование контрольн")||r[1].to_lowercase().contains("вес"){continue;}
         let actual=r[3].trim().to_owned();
         let actual=if matches!(actual.as_str(),"—"|"-"|"∅"){String::new()}else{actual};
-        s.activities.push(Activity{name:r[0].trim_end_matches("(критерии)").trim().into(),week:r[2].trim().parse().unwrap_or(0),weight:weight(&r[1]),weight_text:value(&r[1]),mark:grade(&actual),actual});
+        s.activities.push(Activity{name:r[0].trim_end_matches("(критерии)").trim().into(),week:week_number(&r[2]),weight:weight(&r[1]),weight_text:value(&r[1]),mark:grade(&actual),actual});
     }
     s
 }
@@ -59,7 +74,7 @@ fn recommend(s:&Subject)->Vec<i32>{
 fn detail(ui:&MainWindow,subjects:&[Subject],plans:&[Vec<i32>],idx:i32){
     let g=ui.global::<BarsData>();if idx<0||idx as usize>=subjects.len(){g.set_selected_index(-1);g.set_activities(model(vec![]));g.set_can_plan(false);return;}
     let s=&subjects[idx as usize];let p=&plans[idx as usize];let ok=eligible(s);
-    g.set_selected_index(idx);g.set_graded(s.activities.iter().filter(|a|!a.actual.is_empty()).count() as i32);g.set_can_plan(ok);
+    g.set_selected_index(idx);g.set_detail_has_weeks(s.activities.iter().any(|a|a.week>0));g.set_graded(s.activities.iter().filter(|a|!a.actual.is_empty()).count() as i32);g.set_can_plan(ok);
     let sum=weighted_sum(s,p);g.set_forecast(if ok{format!("{},{:02}",sum/100,sum%100).into()}else{"—".into()});g.set_target_met(ok&&sum>=420);
     g.set_activities(model(s.activities.iter().zip(p).map(|(a,p)|ControlActivity{name:a.name.clone().into(),week:a.week,weight:a.weight,mark:a.mark,planned:if ok&&a.actual.is_empty(){*p}else{0},actual_text:a.actual.clone().into(),weight_text:a.weight_text.clone().into()}).collect()));
 }
@@ -75,7 +90,7 @@ fn weekly(data:&[Vec<String>])->(Vec<String>,Vec<WeeklyRow>){
         columns.extend(header.iter().skip(i+1).cloned());skip=2;
     }else if header.len()>1 {columns.extend(header.iter().skip(1).cloned());}
     let rows=data.iter().skip(skip).filter(|r|r.len()==columns.len()+1&&!r[0].is_empty()).map(|r|WeeklyRow{
-        name:r[0].clone().into(),marks:model(r.iter().skip(1).map(|v|if v=="∅"{"".into()}else{v.clone().into()}).collect())
+        name:r[0].clone().into(),marks:model(r.iter().skip(1).map(|v|weekly_cell(v)).collect())
     }).collect();
     (columns,rows)
 }
@@ -91,10 +106,14 @@ pub fn apply(ui:&MainWindow,snapshot:BarsSnapshot){
     let plans=Rc::new(RefCell::new(subjects.iter().map(recommend).collect::<Vec<_>>()));
     let g=ui.global::<BarsData>();g.set_profile(snapshot.profile.into());g.set_semester(snapshot.semester.into());
     g.set_disciplines(model(subjects.iter().map(|s|Discipline{name:s.name.clone().into(),assessment:s.assessment.clone().into(),teacher:s.teacher.clone().into(),marks:model(s.activities.iter().filter_map(|a|(a.mark>0).then_some(a.mark)).collect()),score:s.score.clone().into(),final_mark:s.final_mark.clone().into()}).collect()));
-    let (columns,rows)=weekly(&snapshot.weekly);g.set_week_columns(model(columns.into_iter().map(Into::into).collect()));g.set_current_week_column(-1);g.set_weekly(model(rows));
+    let (columns,rows)=weekly(&snapshot.weekly);
+    use slint::Model;
+    let mut width=34; for r in &rows { for c in r.marks.iter() { width=width.max(c.tokens.iter().map(|t|t.units+2).sum::<i32>()+4); } }
+    g.set_week_cell_width(width);
+    g.set_week_columns(model(columns.into_iter().map(Into::into).collect()));g.set_current_week_column(-1);g.set_weekly(model(rows));
     g.set_attendance(model(attendance(&snapshot.attendance)));
     let mut controls=subjects.iter().enumerate().flat_map(|(i,s)|s.activities.iter().map(move|a|ControlRow{subject_index:i as i32,subject:s.name.clone().into(),activity:a.name.clone().into(),week:a.week,weight:a.weight,mark:a.mark,actual_text:a.actual.clone().into(),weight_text:a.weight_text.clone().into()})).collect::<Vec<_>>();
-    controls.sort_by_key(|r|r.week);g.set_controls(model(controls));g.set_status("".into());
+    g.set_controls_have_weeks(controls.iter().any(|r|r.week>0));controls.sort_by_key(|r|if r.week==0{i32::MAX}else{r.week});g.set_controls(model(controls));g.set_status("".into());
     let (weak,s,p)=(ui.as_weak(),subjects.clone(),plans.clone());
     g.on_select(move |i|{if let Some(ui)=weak.upgrade(){detail(&ui,&s,&p.borrow(),i);}});
     let (weak,s,p)=(ui.as_weak(),subjects.clone(),plans.clone());
@@ -113,6 +132,6 @@ mod tests{
     #[test]fn real_report_does_not_invent_marks(){
         let rows=vec![vec!["Лабораторная".into(),"20%".into(),"2".into(),"5 (07.12.2026)".into()],vec!["Работа".into(),"80%".into(),"3".into(),"".into()]];
         let s=subject("Математика, Иванов, Экзамен, 2026",&rows);
-        assert!(eligible(&s));assert_eq!(s.activities[0].mark,5);assert_eq!(recommend(&s),vec![0,4]);assert_eq!(grade("4,5"),0);
+        assert!(eligible(&s));assert_eq!(s.activities[0].mark,5);assert_eq!(recommend(&s),vec![0,4]);assert_eq!(grade("4,5"),0);assert_eq!(week_number("12 нед."),12);assert_eq!(week_number("08.12.2026"),0);
     }
 }

@@ -85,9 +85,9 @@ fn folders(probe:&mut Probe)->Result<Vec<Folder>> {
                 "inbox"|"входящие"|"sent"|"sent items"|"sentitems"|"отправленные"=>continue,
                 "drafts"|"черновики"=>Folder::standard("drafts","Черновики","draft",true),
                 "deleted items"|"deleteditems"|"удаленные"|"удалённые"|"корзина"=>Folder::standard("deleteditems","Удалённые","trash",true),
-                "junk email"|"junk e-mail"|"junk mail"|"junkemail"|"спам"|"нежелательная почта"=>Folder::standard("junkemail","Спам","spam",true),
+                "junk"|"junk email"|"junk e-mail"|"junk mail"|"junkemail"|"спам"|"нежелательная почта"=>Folder::standard("junkemail","Спам","spam",true),
                 "notes"|"заметки"|"conversation action settings"|"working set"|"journal"|"outbox"|"исходящие"|"search folders"|"sync issues"|"local failures"|"server failures"|"conflicts"|"quick step settings"=>continue,
-                _=>Folder{id,name,glyph:if lower.contains("архив")||lower=="archive"{"archive".into()}else{"folder".into()},distinguished:false,items:false}
+                _=>Folder{id,name:if lower=="archive"{"Архив".into()}else{name},glyph:if lower.contains("архив")||lower=="archive"{"archive".into()}else{"folder".into()},distinguished:false,items:false}
             };
             if !result.iter().any(|f| f.id==folder.id){result.push(folder);}
         }
@@ -138,6 +138,9 @@ pub fn folder_page(account:&str,folder:&Folder,offset:u64)->Result<(Vec<Message>
     save_mail(&probe,&identity)?;Ok(result)
 }
 pub struct Detail {pub body:String,pub address:String}
+fn thread_date(raw:&str)->String {
+    chrono::DateTime::parse_from_rfc3339(raw).ok().map(|d|d.with_timezone(&chrono::FixedOffset::east_opt(3*3600).unwrap()).format("%d.%m.%Y %H:%M").to_string()).unwrap_or_default()
+}
 fn plain_body(item:&Value)->String{
     let raw=item.get("UniqueBody").or_else(||item.get("NormalizedBody")).or_else(||item.get("Body")).unwrap_or(&Value::Null);
     let body=txt(&raw["Value"]);
@@ -150,7 +153,7 @@ fn plain_body(item:&Value)->String{
 pub fn message_detail(account:&str,message:&Message)->Result<Detail>{
     let (mut probe,identity)=verified_mail(None)?;
     if identity!=account{return Err("Saved session belongs to another mailbox.".into());}
-    let mut parts=vec![];let mut address=String::new();
+    let mut parts=vec![];let mut address=String::new();let mut single_body=String::new();
     if message.item {
         let req=json!({"__type":"GetItemRequest:#Exchange","ItemIds":[{"__type":"ItemId:#Exchange","Id":message.id}],"ItemShape":{"__type":"ItemResponseShape:#Exchange","BaseShape":"IdOnly","FilterHtmlContent":true,"BlockExternalImagesIfSenderUntrusted":true,"AddBlankTargetToLinks":true,"ClientSupportsIrm":true,"MaximumBodySize":2097152,"MaximumRecipientsToReturn":10}});
         let r=mail::service(&mut probe,"GetItem",req)?;
@@ -166,10 +169,13 @@ pub fn message_detail(account:&str,message:&Message)->Result<Detail>{
             let from=item.get("From").or_else(||item.get("Sender")).unwrap_or(&Value::Null);
             if address.is_empty(){address=txt(&from["Mailbox"]["EmailAddress"]);}
             let sender=txt(&from["Mailbox"]["Name"]);
-            parts.push(format!("{} · {}\n{}",sender,txt(&item["DateTimeReceived"]),plain_body(item)));
+            let body=plain_body(item);single_body=body.clone();
+            let date=thread_date(&txt(&item["DateTimeReceived"]));
+            let heading=if date.is_empty(){sender}else{format!("{sender} · {date}")};
+            parts.push(format!("{heading}\n{body}"));
         }}}
     }
     if parts.is_empty(){return Err("Message body unavailable.".into());}
     save_mail(&probe,&identity)?;
-    Ok(Detail{body:parts.join("\n\n──────────\n\n"),address})
+    Ok(Detail{body:if parts.len()==1&&!message.item{single_body}else{parts.join("\n\n──────────\n\n")},address})
 }

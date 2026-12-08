@@ -1,6 +1,6 @@
 import { LineEdit, TextEdit, ScrollView } from "std-widgets.slint";
 import { Theme, DemoSession, AccountData } from "theme.slint";
-import { ToolButton, Heading, Rule, SignedOut } from "widgets.slint";
+import { ToolButton, Heading, Rule, SignedOut, DragDivider } from "widgets.slint";
 import { Icon } from "icon.slint";
 
 export struct Folder { name: string, glyph: string }
@@ -48,6 +48,8 @@ export component MailPage inherits Rectangle {
     background: Theme.canvas;
     property <bool> three-pane: root.width >= 840px;
     property <bool> split: root.width >= 570px;
+    property <length> folder-width-pref:142px;
+    property <length> list-width-pref:260px;
     property <bool> reader-open: false;
     property <bool> composing: false;
     property <bool> folder-popup: false;
@@ -132,19 +134,22 @@ export component MailPage inherits Rectangle {
         }
         content := Rectangle {
             x:0px;y:root.search-visible?70px:36px;width:parent.width;height:max(1px,parent.height - self.y);
-            property <length> folders-width:root.three-pane?142px:0px;
-            property <length> list-width:root.split?min(260px,max(195px,(self.width - self.folders-width)*0.38)):self.width;
-            property <length> reader-x:root.split?self.folders-width+self.list-width+2px:0px;
+            property <length> folders-width:root.three-pane?max(110px,min(root.folder-width-pref,self.width - 440px)):0px;
+            property <length> list-width:root.split?max(195px,min(root.list-width-pref,self.width - self.folders-width - 235px)):self.width;
+            property <length> reader-x:root.split?self.folders-width+self.list-width+4px:0px;
             folder-pane := Rectangle {
                 x:0px;y:0px;width:content.folders-width;height:100%;visible:root.three-pane;
-                VerticalLayout {
-                    padding-right:6px;spacing:2px;
-                    for f[i] in root.folders: ToolButton {
-                        width:parent.width;height:30px;label:f.name;glyph:f.glyph;plain:true;active:root.folder==i;
-                        activated=>{root.select-folder(i);}
+                ScrollView {
+                    width:100%;height:100%;horizontal-scrollbar-policy:always-off;
+                    VerticalLayout {
+                        padding-right:6px;spacing:2px;
+                        for f[i] in root.folders: ToolButton {
+                            width:parent.width;height:30px;label:f.name;glyph:f.glyph;plain:true;active:root.folder==i;
+                            activated=>{root.select-folder(i);}
+                        }
+                        Rectangle{vertical-stretch:1;}
+                        Text{text:AccountData.live?"HTTP · только чтение":"Демо";font-size:11px;color:Theme.faint;}
                     }
-                    Rectangle{vertical-stretch:1;}
-                    Text{text:AccountData.live?"HTTP · только чтение":"Демо";font-size:11px;color:Theme.faint;}
                 }
             }
             list-pane := Rectangle {
@@ -199,15 +204,15 @@ export component MailPage inherits Rectangle {
                         Rectangle{horizontal-stretch:1;}
                     }
                     Rule{y:36px;}
-                    ScrollView {
-                        x:0px;y:37px;width:100%;height:max(1px,parent.height - 38px);
-                        VerticalLayout {
+                    VerticalLayout {
+                            x:0px;y:37px;width:100%;height:max(1px,parent.height - 38px);
                             padding:12px;spacing:8px;
                             Text{text:root.current.subject;font-size:16px;font-weight:600;color:Theme.text;wrap:word-wrap;}
                             Text{text:root.current.sender+" · "+root.current.date;font-size:12px;color:Theme.text;wrap:word-wrap;}
                             Text{text:AccountData.live?MailData.reader-address:root.current.address;font-size:11px;color:Theme.muted;wrap:word-wrap;}
                             Rule{}
-                            Text{text:AccountData.live?MailData.reader-body:root.current.body;color:Theme.text;font-size:13px;wrap:word-wrap;}
+                            body-edit:=TextEdit{text:AccountData.live?MailData.reader-body:root.current.body;read-only:true;font-size:13px;wrap:word-wrap;vertical-stretch:1;min-height:80px;}
+
                             if root.current.attachment && !AccountData.live: Rectangle {
                                 height:50px;border-radius:4px;background:Theme.surface;border-color:Theme.border;border-width:1px;
                                 Icon{x:9px;width:16px;height:16px;glyph:"attachment";}
@@ -216,8 +221,6 @@ export component MailPage inherits Rectangle {
                                 ToolButton{x:parent.width - 35px;width:28px;glyph:"download";hint:"Демо: файл не загружается";plain:true;activated=>{DemoSession.notice="Вложение демонстрационное";}}
                             }
                             if root.current.attachment && AccountData.live: Text {text:"Есть вложения · загрузка пока недоступна";font-size:11px;color:Theme.muted;wrap:word-wrap;}
-                            Rectangle{vertical-stretch:1;}
-                        }
                     }
                 }
                 compose := Rectangle {
@@ -255,7 +258,12 @@ export component MailPage inherits Rectangle {
                     }
                 }
             }
-
+            if root.three-pane: DragDivider {x:content.folders-width - 4px;y:0px;width:8px;height:100%;
+                dragged-at(pos)=>{root.folder-width-pref=max(110px,min(content.width - 440px,pos - content.absolute-position.x));}
+            }
+            if root.split: DragDivider {x:content.reader-x - 6px;y:0px;width:8px;height:100%;
+                dragged-at(pos)=>{root.list-width-pref=max(195px,min(content.width - content.folders-width - 235px,pos - content.absolute-position.x - content.folders-width));}
+            }
         }
     }
     if root.modal-open: FocusScope {
