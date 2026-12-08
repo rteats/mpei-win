@@ -1,0 +1,11 @@
+[package]
+name = "mpei-slint-probe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+slint = { version = "=1.19.1", default-features = false, features = ["std", "backend-winit", "renderer-femtovg", "renderer-software", "accessibility", "compat-1-2"] }
+
+[build-dependencies]
+slint-build = "=1.19.1"
