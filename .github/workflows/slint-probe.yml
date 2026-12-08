@@ -1,0 +1,60 @@
+name: Slint probe
+
+on:
+  push:
+    branches:
+      - test/python-bars-http
+    paths:
+      - 'slint-probe/**'
+      - '.github/workflows/slint-probe.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: slint-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check-windows:
+    name: Windows compile check
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_TERM_COLOR: never
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: slint-probe
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain
+        run: |
+          rustup default stable
+          rustc --version
+          cargo --version
+      - name: Restore dependency and build cache
+        id: cargo-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            slint-probe/target
+          key: slint-probe-${{ runner.os }}-${{ hashFiles('slint-probe/Cargo.toml') }}-${{ github.sha }}
+          restore-keys: |
+            slint-probe-${{ runner.os }}-${{ hashFiles('slint-probe/Cargo.toml') }}-
+      - name: Check Rust and compile Slint
+        run: cargo check --all-targets
+      - name: Save cache even if compilation fails
+        if: always() && !cancelled() && steps.cargo-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            slint-probe/target
+          key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
