@@ -3,6 +3,7 @@ use slint::{ComponentHandle, ModelRc, VecModel};
 
 slint::include_modules!();
 mod bars_demo;
+mod calendar_demo;
 
 const WEEKDAYS: [&str; 6] = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
 
@@ -42,6 +43,7 @@ fn set_week(ui: &MainWindow, date: NaiveDate) {
 fn main() -> Result<(), slint::PlatformError> {
     let ui = MainWindow::new()?;
     bars_demo::init(&ui);
+    calendar_demo::init(&ui);
     set_week(&ui, Local::now().date_naive());
 
     let weak = ui.as_weak();

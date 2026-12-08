@@ -5,6 +5,7 @@ import { BarsPage } from "bars.slint";
 import { MailPage } from "mail.slint";
 import { SettingsPage } from "settings.slint";
 export { WeekDay }
+export { CalendarData, CalendarDay } from "calendar.slint";
 export { BarsData, Discipline, ControlActivity, WeeklyRow, AttendanceRow, ControlRow } from "bars-data.slint";
 
 export component MainWindow inherits Window {
@@ -27,6 +28,17 @@ export component MainWindow inherits Window {
     callback jump-today();
     callback choose-date(int,int,int);
     property <int> active-page:0;
+    property <bool> modal-open: root.active-page==0 ? schedule.modal-open : root.active-page==1 ? bars.modal-open : root.active-page==2 ? mail.modal-open : settings.modal-open;
+    function dismiss-popup() {
+        if (root.active-page==0) { schedule.dismiss-popup(); }
+        else if (root.active-page==1) { bars.dismiss-popup(); }
+        else if (root.active-page==2) { mail.dismiss-popup(); }
+        else { settings.dismiss-popup(); }
+    }
+    function navigate(page: int) {
+        root.dismiss-popup();
+        root.active-page=page;
+    }
     init => { Theme.set-mode(2); }
 
     Rectangle {
@@ -35,31 +47,37 @@ export component MainWindow inherits Window {
         Rectangle{x:parent.width - 1px;width:1px;height:100%;background:Theme.border;}
         VerticalLayout{
             padding:6px;spacing:6px;
-            ToolButton{width:32px;height:32px;glyph:"schedule";hint:"Расписание";plain:true;active:root.active-page==0;activated=>{root.active-page=0;}}
-            ToolButton{width:32px;height:32px;glyph:"grades";hint:"БАРС";plain:true;active:root.active-page==1;activated=>{root.active-page=1;}}
-            ToolButton{width:32px;height:32px;glyph:"mail";hint:"Почта";plain:true;active:root.active-page==2;activated=>{root.active-page=2;}}
+            ToolButton{width:32px;height:32px;enabled:!root.modal-open;glyph:"schedule";hint:"Расписание";plain:true;active:root.active-page==0;activated=>{root.navigate(0);}}
+            ToolButton{width:32px;height:32px;enabled:!root.modal-open;glyph:"grades";hint:"БАРС";plain:true;active:root.active-page==1;activated=>{root.navigate(1);}}
+            ToolButton{width:32px;height:32px;enabled:!root.modal-open;glyph:"mail";hint:"Почта";plain:true;active:root.active-page==2;activated=>{root.navigate(2);}}
             Rectangle{vertical-stretch:1;}
-            ToolButton{width:32px;height:32px;glyph:"settings";hint:"Настройки";plain:true;active:root.active-page==3;activated=>{root.active-page=3;}}
+            ToolButton{width:32px;height:32px;enabled:!root.modal-open;glyph:"settings";hint:"Настройки";plain:true;active:root.active-page==3;activated=>{root.navigate(3);}}
         }
     }
     Rectangle {
         x:Theme.rail-width;y:0px;width:parent.width - self.x;height:100%;clip:true;
-        SchedulePage {
+        schedule := SchedulePage {
             width:100%;height:100%;visible:root.active-page==0;
             week-days:root.week-days;week-label:root.week-label;week-year:root.week-year;week-month:root.week-month;week-day:root.week-day;today-number:root.today-number;alternate-week:root.alternate-week;
             shift-week(direction)=>{root.shift-week(direction);}
             jump-today=>{root.jump-today();}
             choose-date(year,month,day)=>{root.choose-date(year,month,day);}
         }
-        BarsPage {width:100%;height:100%;visible:root.active-page==1;}
-        MailPage {width:100%;height:100%;visible:root.active-page==2;}
-        SettingsPage {width:100%;height:100%;visible:root.active-page==3;}
+        bars := BarsPage {width:100%;height:100%;visible:root.active-page==1;}
+        mail := MailPage {width:100%;height:100%;visible:root.active-page==2;}
+        settings := SettingsPage {width:100%;height:100%;visible:root.active-page==3;}
     }
-    if !DemoSession.notice.is-empty: Rectangle{
+    // A modal's scrim continues across the navigation rail; click dismisses
+    // the modal instead of also selecting the page behind it.
+    if root.modal-open: Rectangle {
+        x:0px;y:0px;width:Theme.rail-width;height:100%;background:Theme.scrim;
+        TouchArea { clicked=>{root.dismiss-popup();} }
+    }
+    if !DemoSession.notice.is-empty && !root.modal-open: Rectangle{
         x:root.width - self.width - 10px;y:root.height - self.height - 10px;
         width:min(350px,root.width - 62px);height:52px;border-radius:4px;background:Theme.raised;border-width:1px;border-color:Theme.border;
         Text{x:10px;width:parent.width - 44px;height:100%;text:DemoSession.notice;color:Theme.text;font-size:12px;wrap:word-wrap;vertical-alignment:center;}
-        ToolButton{x:parent.width - 33px;glyph:"close";hint:"Закрыть сообщение";plain:true;activated=>{DemoSession.notice="";}}
+        ToolButton{x:parent.width - 33px;width:28px;glyph:"close";hint:"Закрыть сообщение";plain:true;activated=>{DemoSession.notice="";}}
     }
     Timer {interval:3500ms;running:!DemoSession.notice.is-empty;triggered=>{DemoSession.notice="";}}
 }

@@ -7,7 +7,7 @@
 - Native, WebView-free Slint interface. Preserve the normal OS title bar and DPI behavior.
 - Compact Win32-like information density, without the Win32 aesthetic: understated dark surfaces, thin separators, small corner radii, modest contrast between surfaces, readable Segoe UI typography.
 - Start around 44 logical px for the navigation rail, 32 px icon buttons, 12–13 px base text, 16–18 px page titles, 8–10 px content padding, and 3–5 px radii. These are starting tokens, not fixed pixel requirements. Honor OS DPI and do not scale text down to fit a window.
-- Use real vector icons, not Unicode approximations or emoji. Navigation rail: schedule, BARS, mail, with settings at the bottom. Active view gets a neutral surface highlight. Every unlabeled actionable icon needs a tooltip and accessible name.
+- Use a single existing icon set: **Lucide 0.456.0**, with unmodified vendored SVGs and the upstream license. No generated icon paths, Unicode approximations or emoji. Navigation rail: schedule, BARS, mail, with settings at the bottom. Active view gets a neutral surface highlight. Every unlabeled actionable icon needs a tooltip and accessible name.
 - Color communicates meaning (lesson type, actual grades, state), not decoration. Use muted accents. No blur, gradients, big hero headers, gratuitous cards or permanent explanatory legends.
 - Shared components and semantic tokens across screens; use popovers and progressive disclosure for secondary actions. Use visible text where a label is essential to understanding.
 - No fake or calculated data presented as official. Sample data stays clearly separate from live data.
@@ -50,7 +50,7 @@ The later decision **supersedes** the initial sketch's separate cyan `План` 
 
 - Integrate the plan into the **existing grade column** of the control activities table. No separate plan column, no separate planner card, no calculator mode toggle.
 - Actual grades use the normal muted grade chips and are immutable. For ungraded activities with sufficient planning data, seed the grade cell with the recommended estimated grade, styled in **neutral gray**, with a dropdown chevron. Let the student select 3, 4 or 5 directly in that cell. The chooser and a tooltip/accessible name distinguish a hypothetical grade from an official mark; do not use cyan or imply it is a server grade.
-- If the calculator glyph is retained, it is neutral monochrome (for information about the forecast), not a colored active-state button or a toggle. A compact forecast and target sit under the table; a neutral recommendation/reset action restores the suggested scenario.
+- Use a neutral monochrome **info** icon for forecast information, not a calculator glyph or a toggle. A compact forecast and target sit under the table; a neutral recommendation/reset action restores the suggested scenario.
 - Reuse the Android planner semantics: use known BARS weights and actual grades; the usual target is 4.20. Never edit actual grades, invent missing weights, or send scenarios to BARS. Disable/unavailable states must be honest when inputs or the assessment type do not support forecasting. This is a local estimate, not a guarantee of course credit or an official mark.
 - Preserve manually selected hypothetical grades when resizing or navigating, until explicitly reset or invalidated by new official data.
 
@@ -70,7 +70,7 @@ Choose layouts by **available logical content size**, not a device label or prop
 | Toolbars | Visible controls | Low-priority controls move into overflow; retain primary actions |
 
 - Reuse the **same content component and state** in each layout, not separate implementations of the same view. Preserve navigation, selection, list scroll, selected week, entered search queries, and grade simulations while resizing. Do not lose data or trigger a new fetch just because a breakpoint is crossed.
-- At reduced heights, scroll content rather than overflowing it or shrinking text. Support keyboard navigation and meaningful focus restoration.
+- At reduced heights, scroll content rather than overflowing it or shrinking text. The date chooser uses a compact Monday-first, Russian-language calendar, with a scrollable day grid, fixed controls, and direct date entry. App-owned modal overlays dim and block the navigation rail as well as the content; clicking outside or pressing Escape dismisses the modal. Narrow full-content inspectors are navigation views, not modals. Support keyboard navigation and meaningful focus restoration.
 
 ## Mail (approved)
 
@@ -81,7 +81,7 @@ Choose layouts by **available logical content size**, not a device label or prop
 - Message rows show correspondent, subject, short preview, date/time and attachment indication. Unread messages get a subtle blue dot and stronger typography; the selected row has a neutral highlight.
 - Reader shows the full subject, correspondent/address, sent time, body and attachments. Use small attachment rows with filename, size and download/open actions. Expand conversation messages inline. Keep rendering native; safely handle links and avoid automatic remote content.
 - Compose occupies the reader area on wide windows and the whole content area on narrow windows; ordinary recipient, subject and message fields, optional Cc/Bcc, attachments, clearly labeled Send action. Retain the local draft when navigating/resizing.
-- Medium window: folders collapse into a dropdown, leaving list + reader. Narrow window: selected message replaces the list, with Back restoring the list, focus and scroll. Preserve selected folder, message, search and draft.
+- Medium window: folders collapse into a dropdown, leaving list + reader. Narrow window: selected message replaces the list, with Back restoring the list, focus and scroll. Preserve selected folder, message, search and draft. Folder menus are transient: dismiss on outside click, opening a message or compose, page navigation, or pane breakpoint changes; never let a menu follow the reader.
 - The mockup is a visual target, not a claim that the Rust HTTP probe supports all actions. Only auth, folder and inbox retrieval are proven; verify message details, attachments, send/reply/forward and other mutations independently before exposing functional controls. When search is cache-only, label its scope honestly.
 
 ![Narrow mail navigation](mail-narrow.svg)
@@ -98,8 +98,8 @@ Choose layouts by **available logical content size**, not a device label or prop
 
 ## Pending details
 
-The four primary screen directions and adaptive behavior are approved. Individual signed-out, loading, offline, error and empty-state visuals, compose field details and exact breakpoint values remain to be refined during mock-data implementation. The authentication/HTTP probes remain separate. The currently committed Slint schedule is an earlier prototype and does not yet match every decision here.
+The four primary screen directions and adaptive behavior are approved. Individual signed-out, loading, offline, error and empty-state visuals, compose field details and exact breakpoint values remain to be refined during mock-data implementation. The authentication/HTTP probes remain separate. The committed probe implements these directions with mock data; continue visual verification at varied logical window sizes.
 
 ## Iteration workflow
 
-Keep the Slint UI as an offline mock-data probe while the design is being settled. Sketch in chat, get feedback, update this record, then implement the agreed design in the probe. Use Slint live preview for small visual adjustments; no CI, GPUI migration, or backend integration required for a visual iteration. Later connect the tested Rust HTTP services without pushing university site UI or routing into the native frontend.
+Keep the Slint UI as an offline mock-data probe while the design is being settled. Sketch in chat, get feedback, update this record, then implement the agreed design in the probe. Use Slint live preview for small visual adjustments; Windows CI checks normal and live-preview Rust/Slint compilation; no GPUI migration or backend integration is required for visual iterations. Later connect the tested Rust HTTP services without pushing university site UI or routing into the native frontend.

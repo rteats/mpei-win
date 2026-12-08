@@ -1,0 +1,41 @@
+# Icons
+
+Vendored, unmodified [Lucide](https://github.com/lucide-icons/lucide/tree/0.456.0/icons) SVGs, version 0.456.0, distributed under the upstream ISC license (with Feather attribution). See LICENSE. Filenames are local semantic aliases; source filenames:
+
+- `archive.svg` ← `archive.svg`
+- `attachment.svg` ← `paperclip.svg`
+- `calculator.svg` ← `calculator.svg`
+- `calendar.svg` ← `calendar.svg`
+- `check.svg` ← `check.svg`
+- `clock.svg` ← `clock.svg`
+- `close.svg` ← `x.svg`
+- `compose.svg` ← `square-pen.svg`
+- `down.svg` ← `chevron-down.svg`
+- `download.svg` ← `download.svg`
+- `draft.svg` ← `file-text.svg`
+- `filter.svg` ← `filter.svg`
+- `folder.svg` ← `folder.svg`
+- `forward.svg` ← `forward.svg`
+- `gear.svg` ← `settings.svg`
+- `grades.svg` ← `list-filter.svg`
+- `group.svg` ← `users.svg`
+- `inbox.svg` ← `inbox.svg`
+- `info.svg` ← `info.svg`
+- `lab.svg` ← `flask-conical.svg`
+- `lecture.svg` ← `book-open.svg`
+- `mail.svg` ← `mail.svg`
+- `more.svg` ← `ellipsis.svg`
+- `next.svg` ← `chevron-right.svg`
+- `pin.svg` ← `map-pin.svg`
+- `practice.svg` ← `pencil.svg`
+- `prev.svg` ← `chevron-left.svg`
+- `refresh.svg` ← `refresh-cw.svg`
+- `reply.svg` ← `reply.svg`
+- `schedule.svg` ← `calendar-days.svg`
+- `search.svg` ← `search.svg`
+- `send.svg` ← `send.svg`
+- `settings.svg` ← `settings.svg`
+- `spam.svg` ← `circle-alert.svg`
+- `star.svg` ← `star.svg`
+- `trash.svg` ← `trash-2.svg`
+- `user.svg` ← `user-round.svg`

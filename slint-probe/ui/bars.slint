@@ -81,7 +81,7 @@ component DisciplineDetail inherits Rectangle {
             Rule { x:11px; y:100px; width:parent.width - 22px; }
             Text { x:11px; y:113px; text:"Контрольные мероприятия"; color:Theme.text; font-size:13px; font-weight:500; }
             if BarsData.can-plan: Icon {
-                x:parent.width - 29px; y:112px; width:15px; height:15px; glyph:"calculator"; tint:Theme.muted;
+                x:parent.width - 29px; y:112px; width:15px; height:15px; glyph:"info"; tint:Theme.muted;
                 Tooltip { text:@markdown("Локальный прогноз по весам БАРС; не официальная оценка. Серые оценки можно изменить."); }
             }
             Text { x:11px; y:139px; text:"Название"; color:Theme.muted; font-size:11px; }
@@ -220,6 +220,8 @@ export component BarsPage inherits Rectangle {
     property <bool> split:root.width>=775px;
     property <bool> detail-visible:BarsData.selected-index>=0 && root.tab==0;
     property <bool> show-profile:false;
+    out property <bool> modal-open: root.show-profile && DemoSession.bars-connected;
+    public function dismiss-popup() { root.show-profile=false; }
     property <bool> compact:root.width<450px;
 
     page-body := Rectangle {
@@ -257,15 +259,23 @@ export component BarsPage inherits Rectangle {
             ControlReport {width:100%;height:100%;visible:root.tab==3;open-subject(index)=>{root.tab=0;BarsData.select(index);}}
         }
     }
-    if root.show-profile: Rectangle {
-        x:max(0px,root.width - 300px);y:44px;width:min(290px,root.width - 10px);height:138px;
-        border-width:1px;border-color:Theme.border;border-radius:6px;background:Theme.raised;
-        VerticalLayout {
-            padding:10px;spacing:6px;
-            HorizontalLayout {Heading{text:"Студент (демо)";horizontal-stretch:1;} ToolButton{glyph:"close";hint:"Закрыть";plain:true;activated=>{root.show-profile=false;}}}
-            Text {text:"Группа А-00-26";color:Theme.text;font-size:12px;}
-            Text {text:"5 семестр · 3 курс";color:Theme.muted;font-size:12px;}
-            Rectangle {vertical-stretch:1;}
+    if root.modal-open: FocusScope {
+        width:100%;height:100%;
+        init=>{self.focus();}
+        capture-key-pressed(ev)=>{if(ev.text==Key.Escape){root.dismiss-popup();return accept;}return reject;}
+        Rectangle{width:100%;height:100%;background:Theme.scrim;}
+        TouchArea{clicked=>{root.dismiss-popup();}}
+        Rectangle {
+            x:max(8px,root.width - 300px);y:44px;width:min(290px,root.width - 16px);height:138px;
+            border-width:1px;border-color:Theme.border;border-radius:6px;background:Theme.raised;
+            TouchArea{}
+            VerticalLayout {
+                padding:10px;spacing:6px;
+                HorizontalLayout {Heading{text:"Студент (демо)";horizontal-stretch:1;} ToolButton{glyph:"close";hint:"Закрыть";plain:true;activated=>{root.dismiss-popup();}}}
+                Text {text:"Группа А-00-26";color:Theme.text;font-size:12px;}
+                Text {text:"5 семестр · 3 курс";color:Theme.muted;font-size:12px;}
+                Rectangle {vertical-stretch:1;}
+            }
         }
     }
     SignedOut {

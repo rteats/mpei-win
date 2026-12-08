@@ -1,0 +1,80 @@
+import { LineEdit, ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { ToolButton, Heading } from "widgets.slint";
+
+export struct CalendarDay {
+    year: int, month: int, day: int,
+    in-month: bool, today: bool, selected: bool,
+}
+
+export global CalendarData {
+    in property <int> year;
+    in property <int> month;
+    in property <string> month-label;
+    in property <[CalendarDay]> days: [];
+    callback open(int, int, int);
+    callback shift(int);
+    callback choose-text(string) -> bool;
+}
+
+// A Monday-first calendar with a fixed toolbar and a scrollable day grid.
+export component DateChooser inherits Rectangle {
+    callback close();
+    callback chose(int, int, int);
+    callback today();
+    property <string> date-input: "";
+    property <bool> invalid-date: false;
+
+    background: Theme.raised;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: Theme.border;
+    TouchArea {}
+    HorizontalLayout {
+        x: 10px; y: 8px; width: parent.width - 20px; height: 28px;
+        spacing: 4px;
+        Heading { text: "Выберите дату"; horizontal-stretch: 1; }
+        ToolButton { glyph: "close"; hint: "Закрыть"; plain: true; activated => { root.close(); } }
+    }
+    HorizontalLayout {
+        x: 10px; y: 42px; width: parent.width - 20px; height: 28px; spacing: 4px;
+        ToolButton { glyph: "prev"; hint: "Предыдущий месяц"; plain: true; activated => { CalendarData.shift(-1); } }
+        Text { text: CalendarData.month-label; color: Theme.text; font-size: 13px; font-weight: 600; horizontal-stretch: 1; horizontal-alignment: center; vertical-alignment: center; }
+        ToolButton { glyph: "next"; hint: "Следующий месяц"; plain: true; activated => { CalendarData.shift(1); } }
+    }
+    grid-scroll := ScrollView {
+        x: 10px; y: 73px; width: parent.width - 20px; height: max(1px, parent.height - 119px);
+        horizontal-scrollbar-policy: always-off;
+        content-width: max(1px, self.width - 10px);
+        content-height: 22px + 6*28px;
+        Rectangle {
+            x: 0px; y: 0px; width: grid-scroll.content-width; height: grid-scroll.content-height;
+            property <length> cell-width: self.width / 7;
+            for label[i] in ["Пн","Вт","Ср","Чт","Пт","Сб","Вс"]: Text {
+                x: i*parent.cell-width; y: 0px; width: parent.cell-width; height: 22px;
+                text: label; color: Theme.muted; font-size: 11px; horizontal-alignment: center; vertical-alignment: center;
+            }
+            for d[i] in CalendarData.days: ToolButton {
+                x: mod(i,7)*parent.cell-width + 1px; y: 22px + floor(i/7)*28px + 1px;
+                width: parent.cell-width - 2px; height: 26px;
+                label: "\{d.day}"; hint: "\{d.day}.\{d.month}.\{d.year}";
+                label-color: d.in-month ? Theme.text : Theme.faint;
+                plain: true; active: d.selected;
+                border-width: d.today ? 1px : 0px; border-color: Theme.blue;
+                activated => { root.chose(d.year,d.month,d.day); }
+            }
+        }
+    }
+    HorizontalLayout {
+        x: 10px; y: parent.height - 38px; width: parent.width - 20px; height: 30px; spacing: 4px;
+        ToolButton { label: "Сегодня"; plain: true; hint: "Перейти к текущей неделе"; activated => { root.today(); } }
+        date-entry := LineEdit {
+            text <=> root.date-input;
+            horizontal-stretch: 1; font-size: 12px;
+            placeholder-text: "ДД.ММ.ГГГГ";
+            edited(value) => { root.invalid-date = false; }
+            accepted(value) => { root.invalid-date = !CalendarData.choose-text(value); if (!root.invalid-date) { root.close(); } }
+        }
+        ToolButton { glyph: "check"; hint: root.invalid-date ? "Неверная дата, используйте ДД.ММ.ГГГГ" : "Перейти к введённой дате"; icon-color: root.invalid-date ? Theme.bad-text : Theme.muted; activated => { root.invalid-date = !CalendarData.choose-text(root.date-input); if (!root.invalid-date) { root.close(); } } }
+    }
+}

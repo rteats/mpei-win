@@ -38,6 +38,12 @@ export component MailPage inherits Rectangle {
     property <bool> composing: false;
     property <bool> folder-popup: false;
     property <bool> searching: false;
+    property <bool> search-visible: root.searching && !root.composing && (root.split || !root.reader-open);
+    out property <bool> modal-open: root.folder-popup && !root.three-pane && (root.split || !root.reader-open) && !root.composing && DemoSession.mail-connected;
+    public function dismiss-popup() { root.folder-popup=false; }
+    changed three-pane => { root.dismiss-popup(); }
+    changed split => { root.dismiss-popup(); }
+    changed composing => { root.dismiss-popup(); }
     property <string> query: "";
     property <int> folder: 0;
     property <int> selected: 0;
@@ -73,7 +79,7 @@ export component MailPage inherits Rectangle {
         root.folder=i;root.folder-popup=false;root.selected=-1;root.reader-open=false;root.composing=false;
     }
     function open-message(i: int) {
-        root.selected=i;root.reader-open=true;root.composing=false;
+        root.folder-popup=false;root.selected=i;root.reader-open=true;root.composing=false;
         if (i==0) {root.read-first=true;}
         if (i==2) {root.read-third=true;}
     }
@@ -93,17 +99,17 @@ export component MailPage inherits Rectangle {
             x:0px;y:0px;width:parent.width;height:28px;spacing:4px;
             Heading{text:"Почта";}
             Rectangle{horizontal-stretch:1;}
-            ToolButton{glyph:"search";hint:"Поиск по папке";plain:true;active:root.searching;activated=>{root.searching=!root.searching;if (!root.searching){root.query="";}}}
+            ToolButton{glyph:"search";hint:"Поиск по папке";plain:true;active:root.searching;activated=>{root.dismiss-popup();if(!root.split&&root.reader-open){root.reader-open=false;root.composing=false;root.searching=true;}else{root.searching=!root.searching;if(!root.searching){root.query="";}}}}
             ToolButton{glyph:"compose";label:root.width>=460px?"Написать":"";hint:"Написать письмо (демо)";activated=>{root.new-message();}}
             ToolButton{glyph:"refresh";hint:"Обновить почту";plain:true;activated=>{DemoSession.notice="Почта обновлена (демо)";}}
             ToolButton{glyph:"user";hint:"Учётная запись (демо)";plain:true;activated=>{DemoSession.notice="Демонстрационная учётная запись";}}
         }
-        if root.searching: LineEdit {
+        if root.search-visible: LineEdit {
             x:0px;y:34px;width:parent.width;height:30px;text<=>root.query;
             placeholder-text:"Поиск по текущей папке";
         }
         content := Rectangle {
-            x:0px;y:root.searching?70px:36px;width:parent.width;height:max(1px,parent.height - self.y);
+            x:0px;y:root.search-visible?70px:36px;width:parent.width;height:max(1px,parent.height - self.y);
             property <length> folders-width:root.three-pane?142px:0px;
             property <length> list-width:root.split?min(260px,max(195px,(self.width - self.folders-width)*0.38)):self.width;
             property <length> reader-x:root.split?self.folders-width+self.list-width+2px:0px;
@@ -127,7 +133,8 @@ export component MailPage inherits Rectangle {
                     x:6px;y:3px;width:parent.width - 12px;height:28px;spacing:3px;
                     ToolButton {
                         label:root.folders[root.folder].name;glyph:root.three-pane?"":"down";hint:"Выбрать папку";plain:true;
-                        activated=>{if (!root.three-pane){root.folder-popup=!root.folder-popup;}}
+                        enabled:!root.composing;
+                        activated=>{if (!root.three-pane && !root.composing){root.folder-popup=!root.folder-popup;}}
                     }
                     Rectangle{horizontal-stretch:1;}
                     Text{visible:root.folder==0;text:"\{(root.read-first?0:1)+(root.read-third?0:1)}";color:Theme.muted;font-size:12px;vertical-alignment:center;}
@@ -163,7 +170,7 @@ export component MailPage inherits Rectangle {
                     width:100%;height:100%;visible:!root.composing&&root.selected>=0;
                     HorizontalLayout {
                         x:7px;y:4px;width:parent.width - 14px;height:28px;spacing:4px;
-                        if !root.split: ToolButton{glyph:"prev";hint:"Назад к списку";plain:true;activated=>{root.reader-open=false;}}
+                        if !root.split: ToolButton{glyph:"prev";hint:"Назад к списку";plain:true;activated=>{root.dismiss-popup();root.reader-open=false;}}
                         ToolButton{glyph:"reply";hint:"Ответить";plain:true;activated=>{root.reply-message(false);}}
                         ToolButton{glyph:"forward";hint:"Переслать";plain:true;activated=>{root.reply-message(true);}}
                         Rectangle{horizontal-stretch:1;}
@@ -183,7 +190,7 @@ export component MailPage inherits Rectangle {
                                 Icon{x:9px;width:16px;height:16px;glyph:"attachment";}
                                 Text{x:34px;y:7px;width:parent.width - 70px;text:"Задание.pdf";color:Theme.text;font-size:12px;overflow:elide;}
                                 Text{x:34px;y:26px;text:"PDF · 248 КБ · демо";color:Theme.muted;font-size:11px;}
-                                ToolButton{x:parent.width - 35px;glyph:"download";hint:"Демо: файл не загружается";plain:true;activated=>{DemoSession.notice="Вложение демонстрационное";}}
+                                ToolButton{x:parent.width - 35px;width:28px;glyph:"download";hint:"Демо: файл не загружается";plain:true;activated=>{DemoSession.notice="Вложение демонстрационное";}}
                             }
                             Rectangle{vertical-stretch:1;}
                         }
@@ -200,26 +207,48 @@ export component MailPage inherits Rectangle {
                             Rectangle{horizontal-stretch:1;}
                             ToolButton{glyph:"send";label:"Демо";hint:"Имитация отправки, без сети";enabled:!root.draft-to.is-empty&&!root.draft-subject.is-empty;activated=>{DemoSession.notice="Демо: письмо не отправлялось. Черновик сохранён.";root.composing=false;root.reader-open=false;}}
                         }
-                        Rule{}
-                        LineEdit{text<=>root.draft-to;placeholder-text:"Кому";}
-                        HorizontalLayout {
-                            LineEdit{text<=>root.draft-subject;placeholder-text:"Тема";horizontal-stretch:1;}
-                            ToolButton{label:"Копии";plain:true;active:root.show-copies;activated=>{root.show-copies=!root.show-copies;}}
-                        }
-                        if root.show-copies: LineEdit{text<=>root.draft-cc;placeholder-text:"Копия";}
-                        if root.show-copies: LineEdit{text<=>root.draft-bcc;placeholder-text:"Скрытая копия";}
-                        TextEdit{text<=>root.draft-body;vertical-stretch:1;min-height:44px;}
-                        HorizontalLayout {
-                            height:28px;spacing:4px;
-                            ToolButton{glyph:"attachment";hint:"Добавить демонстрационное вложение";plain:true;active:root.draft-attachment;activated=>{root.draft-attachment=!root.draft-attachment;}}
-                            Text{text:root.draft-attachment?"Задание.pdf (демо)":"Черновик в памяти";color:Theme.muted;font-size:11px;vertical-alignment:center;}
-                            Rectangle{horizontal-stretch:1;}
+                        ScrollView {
+                            vertical-stretch:1; horizontal-scrollbar-policy:always-off;
+                            VerticalLayout {
+                                spacing:6px;padding-right:6px;
+                                Rule{}
+                                LineEdit{text<=>root.draft-to;placeholder-text:"Кому";}
+                                HorizontalLayout {
+                                    LineEdit{text<=>root.draft-subject;placeholder-text:"Тема";horizontal-stretch:1;}
+                                    ToolButton{label:"Копии";plain:true;active:root.show-copies;activated=>{root.show-copies=!root.show-copies;}}
+                                }
+                                if root.show-copies: LineEdit{text<=>root.draft-cc;placeholder-text:"Копия";}
+                                if root.show-copies: LineEdit{text<=>root.draft-bcc;placeholder-text:"Скрытая копия";}
+                                TextEdit{text<=>root.draft-body;vertical-stretch:1;min-height:88px;}
+                                HorizontalLayout {
+                                    height:28px;spacing:4px;
+                                    ToolButton{glyph:"attachment";hint:"Добавить демонстрационное вложение";plain:true;active:root.draft-attachment;activated=>{root.draft-attachment=!root.draft-attachment;}}
+                                    Text{text:root.draft-attachment?"Задание.pdf (демо)":"Черновик в памяти";color:Theme.muted;font-size:11px;vertical-alignment:center;}
+                                    Rectangle{horizontal-stretch:1;}
+                                }
+                            }
                         }
                     }
                 }
             }
-            if root.folder-popup&&!root.three-pane: Rectangle {
-                x:0px;y:34px;width:170px;height:190px;background:Theme.raised;border-color:Theme.border;border-width:1px;border-radius:4px;
+
+        }
+    }
+    if root.modal-open: FocusScope {
+        width:100%;height:100%;
+        init=>{self.focus();}
+        capture-key-pressed(ev)=>{if(ev.text==Key.Escape){root.dismiss-popup();return accept;}return reject;}
+        Rectangle{width:100%;height:100%;background:Theme.scrim;}
+        TouchArea{clicked=>{root.dismiss-popup();}}
+        Rectangle {
+            x:Theme.pad;
+            y:max(8px,min(root.search-visible?114px:80px,root.height - self.height - 8px));
+            width:min(190px,root.width - 20px);
+            height:min(194px,root.height - 16px);
+            background:Theme.raised;border-color:Theme.border;border-width:1px;border-radius:4px;
+            TouchArea{}
+            ScrollView {
+                width:100%;height:100%;horizontal-scrollbar-policy:always-off;
                 VerticalLayout {
                     padding:4px;spacing:2px;
                     for f[i] in root.folders: ToolButton{label:f.name;glyph:f.glyph;plain:true;active:root.folder==i;activated=>{root.select-folder(i);}}

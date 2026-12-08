@@ -1,6 +1,7 @@
-import { LineEdit, ScrollView, DatePickerPopup } from "std-widgets.slint";
+import { LineEdit, ScrollView } from "std-widgets.slint";
 import { Theme, DemoSession } from "theme.slint";
 import { Icon } from "icon.slint";
+import { DateChooser, CalendarData } from "calendar.slint";
 import { ToolButton, Heading, Rule } from "widgets.slint";
 
 export struct WeekDay { label: string, today: bool }
@@ -162,6 +163,7 @@ export component SchedulePage inherits Rectangle {
     }
     function open-picker(mode: int) {
         root.detail-open = false;
+        root.date-open = false;
         root.picker-mode = root.picker-mode == mode ? 0 : mode;
         if (mode == 2) { root.query = ""; root.filter = 0; }
         root.highlighted-target=-1;
@@ -215,13 +217,18 @@ export component SchedulePage inherits Rectangle {
     property <length> row-height: max(56px, min(64px, (root.height - toolbar.height - 30px - root.header-height)/6));
     property <length> matrix-height: root.header-height + 6*root.row-height;
 
-    date-picker := DatePickerPopup {
-        title: "Выберите дату";
-        date: {year:root.week-year,month:root.week-month,day:root.week-day};
-        x: (root.width - self.width)/2; y: (root.height - self.height)/2;
-        close-policy: no-auto-close;
-        accepted(date) => { root.choose-date(date.year,date.month,date.day); date-picker.close(); root.detail-open = false; }
-        canceled => { date-picker.close(); }
+    property <bool> date-open: false;
+    out property <bool> modal-open: root.date-open || root.picker-mode != 0 || (root.detail-open && !root.narrow-detail);
+    public function dismiss-popup() {
+        root.picker-mode = 0;
+        root.date-open = false;
+        if (!root.narrow-detail) { root.detail-open = false; }
+    }
+    function open-date() {
+        root.dismiss-popup();
+        root.detail-open = false;
+        CalendarData.open(root.week-year, root.week-month, root.week-day);
+        root.date-open = true;
     }
 
     toolbar := Rectangle {
@@ -236,7 +243,7 @@ export component SchedulePage inherits Rectangle {
             ToolButton { glyph:"star"; hint:"Избранное"; plain:true; activated => { root.open-picker(2); } }
             Rectangle { horizontal-stretch: 1; }
             if !root.compact-toolbar: ToolButton { glyph:"prev"; hint:"Предыдущая неделя"; activated => { root.shift-week(-1); root.detail-open=false; } }
-            if !root.compact-toolbar: ToolButton { label:root.week-label; glyph:"down"; hint:"К дате"; activated => { date-picker.show(); } }
+            if !root.compact-toolbar: ToolButton { label:root.week-label; glyph:"down"; hint:"К дате"; activated => { root.open-date(); } }
             if !root.compact-toolbar: ToolButton { glyph:"next"; hint:"Следующая неделя"; activated => { root.shift-week(1); root.detail-open=false; } }
             if !root.compact-toolbar: ToolButton { glyph:"calendar"; icon-number:"\{root.today-number}"; hint:"Сегодня (\{root.today-number})"; plain:true; activated => { root.jump-today(); root.detail-open=false; } }
             if !root.compact-toolbar: ToolButton { glyph:"refresh"; hint:"Обновить"; plain:true; activated => { DemoSession.notice = "Расписание обновлено (демо)"; } }
@@ -244,7 +251,7 @@ export component SchedulePage inherits Rectangle {
         if root.compact-toolbar: HorizontalLayout {
             x:0px; y:32px; width:parent.width; height:28px; spacing:4px;
             ToolButton { glyph:"prev"; hint:"Предыдущая неделя"; activated => { root.shift-week(-1); root.detail-open=false; } }
-            ToolButton { glyph:"down"; label:root.week-label; hint:"К дате"; activated => { date-picker.show(); } }
+            ToolButton { glyph:"down"; label:root.week-label; hint:"К дате"; activated => { root.open-date(); } }
             ToolButton { glyph:"next"; hint:"Следующая неделя"; activated => { root.shift-week(1); root.detail-open=false; } }
             Rectangle { horizontal-stretch:1; }
             ToolButton { glyph:"calendar"; icon-number:"\{root.today-number}"; hint:"Сегодня"; plain:true; activated => { root.jump-today(); root.detail-open=false; } }
@@ -293,7 +300,7 @@ export component SchedulePage inherits Rectangle {
                             root.detail-row=r; root.detail-col=c;
                             root.detail-x=self.absolute-position.x - root.absolute-position.x;
                             root.detail-y=self.absolute-position.y - root.absolute-position.y+self.height;
-                            root.detail-open=true; root.picker-mode=0;
+                            root.detail-open=true; root.picker-mode=0; root.date-open=false;
                         }
                     }
                 }
@@ -304,7 +311,9 @@ export component SchedulePage inherits Rectangle {
     // Same detail content adapts from anchored popover to a full-page inspector.
     if root.detail-open: FocusScope {
         width:100%; height:100%;
+        init => {self.focus();}
         capture-key-pressed(ev) => { if (ev.text==Key.Escape) { root.detail-open=false; return accept; } return reject; }
+        Rectangle { width:100%;height:100%;background:root.narrow-detail?Theme.canvas:Theme.scrim; }
         TouchArea { clicked => { root.detail-open=false; } }
         Rectangle {
             x:root.narrow-detail ? 0px : max(8px,min(root.detail-x,root.width - self.width - 8px));
@@ -335,6 +344,7 @@ export component SchedulePage inherits Rectangle {
     if root.picker-mode != 0: FocusScope {
         width:100%; height:100%;
         capture-key-pressed(ev) => { if (ev.text==Key.Escape) { root.picker-mode=0; return accept; } return reject; }
+        Rectangle { width:100%;height:100%;background:Theme.scrim; }
         TouchArea { clicked => { root.picker-mode=0; } }
         Rectangle {
             x:max(8px,min(105px,root.width - self.width - 8px));
@@ -375,7 +385,7 @@ export component SchedulePage inherits Rectangle {
                 if root.picker-mode==1 || !root.query.is-empty: HorizontalLayout {
                     height:26px; spacing:2px;
                     for label[i] in ["Все","Группы","Преподаватели","Аудитории"]: ToolButton {
-                        label:label; active:root.filter==i; plain:true;
+                        label:root.width<450px && i==2 ? "Препод." : root.width<450px && i==3 ? "Ауд." : label; hint:label; active:root.filter==i; plain:true;
                         activated => { root.filter=i; root.highlighted-target=-1; }
                     }
                     Rectangle { horizontal-stretch:1; }
@@ -411,4 +421,20 @@ export component SchedulePage inherits Rectangle {
             }
         }
     }
+
+    if root.date-open: FocusScope {
+        width:100%;height:100%;
+        init => { self.focus(); }
+        capture-key-pressed(ev) => { if (ev.text==Key.Escape) { root.date-open=false; return accept; } return reject; }
+        Rectangle {width:100%;height:100%;background:Theme.scrim;}
+        TouchArea { clicked => { root.date-open=false; } }
+        DateChooser {
+            width:min(300px,root.width - 16px);
+            height:min(312px,root.height - 16px);
+            close => {root.date-open=false;}
+            chose(year,month,day) => {root.choose-date(year,month,day);root.date-open=false;}
+            today => {root.jump-today();root.date-open=false;}
+        }
+    }
+
 }

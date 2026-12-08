@@ -9,6 +9,7 @@ export component ToolButton inherits Rectangle {
     in property <bool> active: false;
     in property <bool> plain: false;
     in property <bool> enabled: true;
+    in property <color> label-color: Theme.text;
     in property <color> icon-color: root.active ? Theme.text : Theme.muted;
     callback activated();
 
@@ -40,7 +41,7 @@ export component ToolButton inherits Rectangle {
     button-text := Text {
         visible: root.label != "";
         text: root.label;
-        color: root.enabled ? Theme.text : Theme.faint;
+        color: root.enabled ? root.label-color : Theme.faint;
         font-size: Theme.font;
         x: root.glyph == "" ? (parent.width - self.width)/2 : 29px;
     }
