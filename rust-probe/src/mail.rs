@@ -69,6 +69,10 @@ fn verify_exchange(value: &Value) -> Result<()> {
     if !value.is_object() || value["ResponseCode"].as_str().unwrap_or("NoError") != "NoError" || value["ResponseClass"].as_str().unwrap_or("Success") != "Success" { return Err("Exchange rejected the read-only request.".into()); }
     Ok(())
 }
+// Match Python insertion order: WCF's __type discriminator must come first.
+fn envelope(action: &str, body: Value) -> Value {
+    json!({"__type":format!("{action}JsonRequest:#Exchange"),"Header":{"__type":"JsonRequestHeaders:#Exchange","RequestServerVersion":"Exchange2013","TimeZoneContext":{"__type":"TimeZoneContext:#Exchange","TimeZoneDefinition":{"__type":"TimeZoneDefinitionType:#Exchange","Id":"Russian Standard Time"}}},"Body":body})
+}
 fn service(probe: &mut Probe, action: &str, body: Value) -> Result<Value> {
     let (action_id,action_name) = match action { "FindFolder" => ("-8","FindFolder"), "FindConversation" => ("-5","Browse_All"), _ => return Err("Only read-only mailbox requests allowed.".into()) };
     let mut route = url("/owa/service.svc"); route.query_pairs_mut().append_pair("action",action).append_pair("ID",action_id).append_pair("AC","1");
@@ -76,7 +80,7 @@ fn service(probe: &mut Probe, action: &str, body: Value) -> Result<Value> {
     if values.len() != 1 { return Err("Missing or ambiguous X-OWA-CANARY cookie.".into()); }
     let canary = values.into_iter().next().unwrap();
     if canary.is_empty() { return Err("Empty X-OWA-CANARY cookie.".into()); }
-    let payload = json!({"__type":format!("{action}JsonRequest:#Exchange"),"Header":{"__type":"JsonRequestHeaders:#Exchange","RequestServerVersion":"Exchange2013","TimeZoneContext":{"__type":"TimeZoneContext:#Exchange","TimeZoneDefinition":{"__type":"TimeZoneDefinitionType:#Exchange","Id":"Russian Standard Time"}}},"Body":body});
+    let payload = envelope(action, body);
     let opt = Options::default().header("X-OWA-CANARY",&canary).header("Action",action).header("X-OWA-ActionName",action_name)
         .header("X-OWA-ActionId",action_id).header("X-OWA-Attempt","1").header("X-Requested-With","XMLHttpRequest")
         .header("Content-Type","application/json; charset=UTF-8").header("Accept","*/*").header("Origin",MAIL).header("Referer",ROOT);
@@ -132,6 +136,24 @@ pub fn run(probe: &mut Probe, expected: Option<&str>, path: &Path, show: bool) -
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn assert_type_position(value: &Value) {
+        if let Some(map) = value.as_object() {
+            if map.contains_key("__type") {
+                assert_eq!(map.keys().next().map(String::as_str), Some("__type"));
+            }
+            for child in map.values() { assert_type_position(child); }
+        } else if let Some(items) = value.as_array() {
+            for child in items { assert_type_position(child); }
+        }
+    }
+    #[test] fn exchange_wire_order() {
+        for (action, body) in [("FindFolder", folder_body(0)), ("FindConversation", inbox_body())] {
+            let raw = json_body(&envelope(action, body)).unwrap();
+            assert!(raw.starts_with(b"{\"__type\":"));
+            let parsed: Value = serde_json::from_slice(&raw).unwrap();
+            assert_type_position(&parsed);
+        }
+    }
     #[test] fn form_and_payload() {
         let page = Page{url:url("/CookieAuth.dll"),status:200,body:"<form method='post' action='/CookieAuth.dll'><input name='user' type='text'><input name='password' type='password'><input type='hidden' name='destination' value='/owa/'></form>".into()};
         let form=login_form(&page).unwrap(); assert_eq!(form.user,"user"); assert_eq!(form.fields[0].1,"/owa/");
