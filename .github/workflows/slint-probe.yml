@@ -6,6 +6,7 @@ on:
       - test/python-bars-http
     paths:
       - 'slint-probe/**'
+      - 'rust-probe/**'
       - '.github/workflows/slint-probe.yml'
   workflow_dispatch:
 
@@ -44,9 +45,9 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             slint-probe/target
-          key: slint-probe-${{ runner.os }}-${{ hashFiles('slint-probe/Cargo.toml') }}-${{ github.sha }}
+          key: slint-probe-${{ runner.os }}-${{ hashFiles('slint-probe/Cargo.toml', 'rust-probe/Cargo.toml') }}-${{ github.sha }}
           restore-keys: |
-            slint-probe-${{ runner.os }}-${{ hashFiles('slint-probe/Cargo.toml') }}-
+            slint-probe-${{ runner.os }}-${{ hashFiles('slint-probe/Cargo.toml', 'rust-probe/Cargo.toml') }}-
             slint-probe-${{ runner.os }}-
       - name: Check normal build with stale preview environment
         env:
@@ -54,6 +55,8 @@ jobs:
         run: cargo check --all-targets
       - name: Check live preview without environment flag
         run: cargo check --all-targets --features live-preview
+      - name: Run offline unit tests
+        run: cargo test --all-targets
       - name: Save cache even if compilation fails
         if: always() && !cancelled() && steps.cargo-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
@@ -63,3 +66,4 @@ jobs:
             ~/.cargo/git
             slint-probe/target
           key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
+

@@ -73,7 +73,9 @@ fn client() -> Result<Client> {
         .user_agent("MPEI-Lite-Win/0.1").build().map_err(|_| "Не удалось создать HTTP-клиент".into())
 }
 fn fetch<T: serde::de::DeserializeOwned>(c: &Client, url: &str, params: &[(&str, &str)]) -> Result<T> {
-    let resp = c.get(url).query(params).header("Accept", "application/json").send()
+    let mut url = reqwest::Url::parse(url).map_err(|_| "Некорректный адрес расписания")?;
+    url.query_pairs_mut().extend_pairs(params.iter().copied());
+    let resp = c.get(url).header("Accept", "application/json").send()
         .map_err(|_| "Нет связи с расписанием МЭИ".to_owned())?;
     if !resp.status().is_success() { return Err(format!("Сервер расписания: HTTP {}", resp.status().as_u16())); }
     let mut raw = Vec::new();
@@ -86,7 +88,10 @@ fn search(c: &Client, query: &str, filter: i32) -> Result<Vec<Target>> {
     // At most three independent public read requests, in parallel.
     let results = std::thread::scope(|scope| {
         let handles: Vec<_> = kinds.iter().map(|kind| scope.spawn(move || {
-            fetch::<Vec<Target>>(c, &format!("{API}search"), &[("term", query), ("type", kind)])
+            fetch::<Vec<Target>>(c, &format!("{API}search"), &[("term", query), ("type", kind)]).map(|mut items|{
+                for t in &mut items {t.kind=t.kind.to_lowercase();if !KIND.contains(&t.kind.as_str()){t.kind=(*kind).into();}}
+                items
+            })
         })).collect();
         handles.into_iter().map(|h| h.join().unwrap_or_else(|_| Err("Ошибка поиска".into()))).collect::<Vec<_>>()
     });

@@ -1,4 +1,4 @@
-import { Theme } from "theme.slint";
+import { Theme, AccountData } from "theme.slint";
 import { Icon } from "icon.slint";
 
 export component ToolButton inherits Rectangle {
@@ -94,6 +94,8 @@ export component Heading inherits Text {
 
 export component SignedOut inherits Rectangle {
     in property <string> title;
+    in property <string> status: "";
+    in property <bool> busy: false;
     callback connect();
     background: Theme.canvas;
     TouchArea {}
@@ -107,14 +109,15 @@ export component SignedOut inherits Rectangle {
             horizontal-alignment: center;
         }
         Text {
-            text: "Демо: реальный вход пока не подключён";
+            text: AccountData.live ? root.status : "Демо: реальный вход пока не подключён";
+            wrap:word-wrap;
             color: Theme.muted;
             horizontal-alignment: center;
             font-size: 12px;
         }
         HorizontalLayout {
             alignment: center;
-            ToolButton { label: "Подключить (демо)"; activated => { root.connect(); } }
+            ToolButton { label: AccountData.live ? "Подключить" : "Подключить (демо)"; enabled:!root.busy; activated => { root.connect(); } }
         }
     }
 }

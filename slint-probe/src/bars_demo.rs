@@ -107,6 +107,7 @@ fn render_detail(ui: &MainWindow, data: &[Subject], plans: &[Vec<i32>], index: i
     g.set_activities(model(s.activities.iter().zip(plan).map(|(a, p)| ControlActivity {
         name: a.name.into(), week: a.week, weight: a.weight, mark: a.mark,
         planned: if a.mark == 0 && eligible(s) { *p } else { 0 },
+        actual_text: "".into(), weight_text: if a.weight>0 {format!("{}%",a.weight).into()}else{"—".into()},
     }).collect()));
 }
 pub fn init(ui: &MainWindow) {
@@ -121,15 +122,15 @@ pub fn init(ui: &MainWindow) {
     g.set_weekly(model(data.iter().map(|s| {
         let mut marks = vec![0; 16];
         for a in &s.activities { if (1..=16).contains(&a.week) { marks[(a.week-1) as usize] = a.mark; } }
-        WeeklyRow { name: s.name.into(), marks: model(marks) }
+        WeeklyRow { name: s.name.into(), marks: model(marks.into_iter().map(|m|if m==0 {"".into()}else{m.to_string().into()}).collect()) }
     }).collect()));
     let attendance = [(28,2),(24,0),(26,4),(12,1),(24,2),(16,0)];
     g.set_attendance(model(data.iter().zip(attendance).map(|(s,(classes,missed))| AttendanceRow {
-        name: s.name.into(), classes, missed, percent: format!("{:.0}%", missed as f32 * 100.0 / classes as f32).into(),
-        planned: classes+4, plan_percent: format!("{:.0}%", missed as f32 * 100.0 / (classes+4) as f32).into(),
+        name: s.name.into(), classes:classes.to_string().into(), missed:missed.to_string().into(), excused:"—".into(), percent: format!("{:.0}%", missed as f32 * 100.0 / classes as f32).into(),
+        planned: (classes+4).to_string().into(), plan_percent: format!("{:.0}%", missed as f32 * 100.0 / (classes+4) as f32).into(),
     }).collect()));
     let mut controls: Vec<ControlRow> = data.iter().enumerate().flat_map(|(i,s)| s.activities.iter().map(move |a| ControlRow {
-        subject_index:i as i32, subject:s.name.into(), activity:a.name.into(), week:a.week, weight:a.weight, mark:a.mark
+        subject_index:i as i32, subject:s.name.into(), activity:a.name.into(), week:a.week, weight:a.weight, mark:a.mark, actual_text:"".into(), weight_text:if a.weight>0{format!("{}%",a.weight).into()}else{"—".into()}
     })).collect();
     controls.sort_by_key(|a| a.week);
     g.set_controls(model(controls));

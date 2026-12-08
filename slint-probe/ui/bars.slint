@@ -1,5 +1,5 @@
 import { ScrollView, ComboBox } from "std-widgets.slint";
-import { Theme, DemoSession } from "theme.slint";
+import { Theme, DemoSession, AccountData } from "theme.slint";
 import { Icon } from "icon.slint";
 import { BarsData } from "bars-data.slint";
 import { Heading, ToolButton, GradeChip, Rule, SignedOut } from "widgets.slint";
@@ -92,10 +92,11 @@ component DisciplineDetail inherits Rectangle {
                 x:11px; y:158px+i*29px; width:parent.width - 22px; height:29px;
                 Rule { x:0px; y:0px; width:parent.width; }
                 Text { x:0px; width:parent.width - 140px; text:act.name; font-size:12px; color:Theme.text; overflow:elide; }
-                Text { x:parent.width - 134px; width:35px; text:"\{act.week}"; font-size:11px; color:Theme.muted; horizontal-alignment:center; }
-                Text { x:parent.width - 97px; width:42px; text:act.weight>0 ? "\{act.weight}%" : "—"; font-size:11px; color:Theme.muted; horizontal-alignment:center; }
+                Text { x:parent.width - 134px; width:35px; text:act.week>0?"\{act.week}":"—"; font-size:11px; color:Theme.muted; horizontal-alignment:center; }
+                Text { x:parent.width - 97px; width:42px; text:act.weight-text; font-size:11px; color:Theme.muted; horizontal-alignment:center; }
                 if act.mark>0: GradeChip { x:parent.width - 37px; grade:act.mark; }
-                if act.mark==0 && act.planned==0: GradeChip { x:parent.width - 37px; grade:0; }
+                if act.mark==0 && act.planned==0 && act.actual-text.is-empty: GradeChip { x:parent.width - 37px; grade:0; }
+                if act.mark==0 && !act.actual-text.is-empty: Text { x:parent.width - 54px;width:54px;text:act.actual-text;color:Theme.text;font-size:11px;overflow:elide;horizontal-alignment:center; }
                 if act.mark==0 && act.planned>0: ComboBox {
                     x:parent.width - 52px; width:52px; height:24px;
                     model:["3","4","5"];
@@ -103,7 +104,7 @@ component DisciplineDetail inherits Rectangle {
                     selected(value) => { BarsData.choose-grade(i,self.current-index+3); }
                     Tooltip { text:@markdown("Предполагаемая оценка (локальный сценарий)"); }
                 }
-                Tooltip { text:@markdown("\{act.name}"); }
+                Tooltip { text:@markdown("\{act.name} · \{act.actual-text}"); }
             }
             if BarsData.can-plan: Rectangle {
                 x:11px; y:162px+BarsData.activities.length*29px;
@@ -141,22 +142,22 @@ component WeeklyReport inherits Rectangle {
     }
     weekly-scroll := ScrollView {
         x:root.name-width;y:0px;width:parent.width - root.name-width;height:parent.height;
-        property <length> col-width:max(34px,(self.width - 16px)/16);
-        content-width:self.col-width*16;content-height:root.matrix-height;
+        property <length> col-width:max(34px,(self.width - 16px)/max(1,BarsData.week-columns.length));
+        content-width:self.col-width*BarsData.week-columns.length;content-height:root.matrix-height;
         Rectangle {
             x:0px;y:0px;width:weekly-scroll.content-width;height:weekly-scroll.content-height;
-            for w in 16: Rectangle {
+            for label[w] in BarsData.week-columns: Rectangle {
                 x:w*weekly-scroll.col-width;y:0px;width:weekly-scroll.col-width;height:parent.height;
-                background:w==13?Theme.hover:transparent;
-                Text { y:6px; text:"\{w+1}"; color:w==13?Theme.text:Theme.muted; font-size:11px; }
-                if w==13: Rectangle { x:0px;y:26px;height:2px;background:Theme.blue; }
+                background:w==BarsData.current-week-column?Theme.hover:transparent;
+                Text { y:6px; text:label; color:w==BarsData.current-week-column?Theme.text:Theme.muted; font-size:11px; }
+                if w==BarsData.current-week-column: Rectangle { x:0px;y:26px;height:2px;background:Theme.blue; }
             }
             for row[r] in BarsData.weekly: Rectangle {
                 x:0px;y:28px+r*root.row-height;width:parent.width;height:root.row-height;
                 Rule { x:0px;y:0px;width:parent.width; }
                 for mark[w] in row.marks: Rectangle {
                     x:w*weekly-scroll.col-width;y:0px;width:weekly-scroll.col-width;height:parent.height;
-                    if mark>0: GradeChip { grade:mark; }
+                    Text { text:mark;color:Theme.text;font-size:12px;horizontal-alignment:center;vertical-alignment:center;overflow:elide; }
                 }
             }
         }
@@ -167,20 +168,20 @@ component AttendanceReport inherits Rectangle {
     background:Theme.table;
     sc := ScrollView {
         width:100%;height:100%;
-        content-width:max(460px,self.width - 16px);content-height:30px+BarsData.attendance.length*38px;
+        content-width:max(545px,self.width - 16px);content-height:30px+BarsData.attendance.length*38px;
         Rectangle {
             x:0px;y:0px;width:sc.content-width;height:sc.content-height;
-            property <length> first: self.width - 310px;
+            property <length> first: self.width - 372px;
             Text { x:8px;y:6px;text:"Дисциплина";color:Theme.muted;font-size:11px; }
-            for label[i] in ["Занятий","Пропущено","Пропущено %","По плану","% по плану"]: Text {
+            for label[i] in ["Занятий","Пропущено","Уважит.","Без уваж. %","По плану","% по плану"]: Text {
                 x:parent.first+i*62px;y:6px;width:62px;text:label; color:Theme.muted;font-size:10px;horizontal-alignment:center;overflow:elide;
             }
             for row[r] in BarsData.attendance: Rectangle {
                 x:0px;y:30px+r*38px;width:parent.width;height:38px;
                 Rule { x:0px;y:0px;width:parent.width; }
-                Text { x:8px;width:parent.width - 318px;text:row.name;color:Theme.text;font-size:12px;overflow:elide; }
-                for value[i] in ["\{row.classes}","\{row.missed}",row.percent,"\{row.planned}",row.plan-percent]: Text {
-                    x:parent.width - 310px+i*62px;width:62px;text:value;color:Theme.text;font-size:12px;horizontal-alignment:center;
+                Text { x:8px;width:parent.width - 380px;text:row.name;color:Theme.text;font-size:12px;overflow:elide; }
+                for value[i] in [row.classes,row.missed,row.excused,row.percent,row.planned,row.plan-percent]: Text {
+                    x:parent.width - 372px+i*62px;width:62px;text:value;color:Theme.text;font-size:12px;horizontal-alignment:center;
                 }
             }
         }
@@ -203,11 +204,12 @@ component ControlReport inherits Rectangle {
             for row[r] in BarsData.controls: Rectangle {
                 x:2px;y:30px+r*37px;width:parent.width - 4px;height:35px;
                 background:hit.has-hover?Theme.selected:Theme.surface;border-radius:3px;
-                Text {x:8px;text:"\{row.week}";color:Theme.muted;font-size:12px;}
+                Text {x:8px;text:row.week>0?"\{row.week}":"—";color:Theme.muted;font-size:12px;}
                 Text {x:58px;width:parent.width/2 - 65px;text:row.subject;color:Theme.text;font-size:12px;overflow:elide;}
                 Text {x:parent.width/2;width:parent.width/2 - 95px;text:row.activity;color:Theme.text;font-size:12px;overflow:elide;}
-                Text {x:parent.width - 86px;text:row.weight>0?"\{row.weight}%":"—";color:Theme.muted;font-size:11px;}
-                GradeChip {x:parent.width - 34px;grade:row.mark;}
+                Text {x:parent.width - 86px;text:row.weight-text;color:Theme.muted;font-size:11px;}
+                if row.mark>0 || row.actual-text.is-empty: GradeChip {x:parent.width - 34px;grade:row.mark;}
+                if row.mark==0 && !row.actual-text.is-empty: Text {x:parent.width - 42px;width:40px;text:row.actual-text;color:Theme.text;font-size:11px;overflow:elide;}
                 hit := TouchArea {mouse-cursor:pointer;clicked=>{root.open-subject(row.subject-index);}}
             }
         }
@@ -232,7 +234,7 @@ export component BarsPage inherits Rectangle {
             Text {text:"5 семестр";color:Theme.muted;font-size:12px;vertical-alignment:center;}
             Rectangle {horizontal-stretch:1;}
             ToolButton {glyph:"user";hint:"Сведения об обучении";plain:true;activated=>{root.show-profile=!root.show-profile;}}
-            ToolButton {glyph:"refresh";hint:"Обновить БАРС";plain:true;activated=>{DemoSession.notice="БАРС обновлён (демо)";}}
+            ToolButton {glyph:"refresh";hint:"Обновить БАРС";plain:true;enabled:!AccountData.bars-busy;activated=>{if(AccountData.live){AccountData.refresh(1);}else{DemoSession.notice="БАРС обновлён (демо)";}}}
         }
         HorizontalLayout {
             x:0px;y:34px;width:parent.width;height:28px;spacing:3px;visible:!root.detail-visible||root.split;
@@ -271,15 +273,16 @@ export component BarsPage inherits Rectangle {
             TouchArea{}
             VerticalLayout {
                 padding:10px;spacing:6px;
-                HorizontalLayout {Heading{text:"Студент (демо)";horizontal-stretch:1;} ToolButton{glyph:"close";hint:"Закрыть";plain:true;activated=>{root.dismiss-popup();}}}
-                Text {text:"Группа А-00-26";color:Theme.text;font-size:12px;}
-                Text {text:"5 семестр · 3 курс";color:Theme.muted;font-size:12px;}
+                HorizontalLayout {Heading{text:AccountData.live?"Студент":"Студент (демо)";horizontal-stretch:1;} ToolButton{glyph:"close";hint:"Закрыть";plain:true;activated=>{root.dismiss-popup();}}}
+                Text {text:BarsData.profile;wrap:word-wrap;color:Theme.text;font-size:12px;}
+                Text {text:BarsData.semester;color:Theme.muted;font-size:12px;}
                 Rectangle {vertical-stretch:1;}
             }
         }
     }
+    if AccountData.live && DemoSession.bars-connected && !BarsData.status.is-empty: Text { x:Theme.pad; y:74px;width:root.width - 2*Theme.pad; height:28px;text:BarsData.status;color:Theme.muted;font-size:12px;horizontal-alignment:center; }
     SignedOut {
         width:100%;height:100%;visible:!DemoSession.bars-connected;
-        title:"БАРС не подключён";connect=>{DemoSession.bars-connected=true;}
+        busy:AccountData.bars-busy;status:AccountData.bars-status;title:AccountData.live?(AccountData.bars-busy?"Загрузка БАРС…":"БАРС не подключён"):"БАРС не подключён";connect=>{if(AccountData.live){AccountData.connect(1);}else{DemoSession.bars-connected=true;}}
     }
 }

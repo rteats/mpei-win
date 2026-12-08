@@ -1,11 +1,13 @@
-import { Theme, DemoSession } from "theme.slint";
+import { Theme, DemoSession, AccountData } from "theme.slint";
 import { ToolButton } from "widgets.slint";
 import { SchedulePage, WeekDay } from "schedule.slint";
 import { BarsPage } from "bars.slint";
 import { MailPage } from "mail.slint";
+import { AuthDialog } from "auth.slint";
 import { SettingsPage } from "settings.slint";
 export { WeekDay }
-export { DemoSession }
+export { DemoSession, AccountData }
+export { MailData, Folder, Message } from "mail.slint";
 export { ScheduleData, Target, Slot, Lesson, ScheduleRow, ScheduleCell } from "schedule.slint";
 export { CalendarData, CalendarDay } from "calendar.slint";
 export { BarsData, Discipline, ControlActivity, WeeklyRow, AttendanceRow, ControlRow } from "bars-data.slint";
@@ -49,11 +51,11 @@ export component MainWindow inherits Window {
         Rectangle{x:parent.width - 1px;width:1px;height:100%;background:Theme.border;}
         VerticalLayout{
             padding:6px;spacing:6px;
-            ToolButton{width:32px;height:32px;enabled:!root.modal-open;glyph:"schedule";hint:"Расписание";plain:true;active:root.active-page==0;activated=>{root.navigate(0);}}
-            ToolButton{width:32px;height:32px;enabled:!root.modal-open;glyph:"grades";hint:"БАРС";plain:true;active:root.active-page==1;activated=>{root.navigate(1);}}
-            ToolButton{width:32px;height:32px;enabled:!root.modal-open;glyph:"mail";hint:"Почта";plain:true;active:root.active-page==2;activated=>{root.navigate(2);}}
+            ToolButton{width:32px;height:32px;enabled:!root.modal-open && AccountData.auth-stage==0;glyph:"schedule";hint:"Расписание";plain:true;active:root.active-page==0;activated=>{root.navigate(0);}}
+            ToolButton{width:32px;height:32px;enabled:!root.modal-open && AccountData.auth-stage==0;glyph:"grades";hint:"БАРС";plain:true;active:root.active-page==1;activated=>{root.navigate(1);}}
+            ToolButton{width:32px;height:32px;enabled:!root.modal-open && AccountData.auth-stage==0;glyph:"mail";hint:"Почта";plain:true;active:root.active-page==2;activated=>{root.navigate(2);}}
             Rectangle{vertical-stretch:1;}
-            ToolButton{width:32px;height:32px;enabled:!root.modal-open;glyph:"settings";hint:"Настройки";plain:true;active:root.active-page==3;activated=>{root.navigate(3);}}
+            ToolButton{width:32px;height:32px;enabled:!root.modal-open && AccountData.auth-stage==0;glyph:"settings";hint:"Настройки";plain:true;active:root.active-page==3;activated=>{root.navigate(3);}}
         }
     }
     Rectangle {
@@ -81,5 +83,6 @@ export component MainWindow inherits Window {
         Text{x:10px;width:parent.width - 44px;height:100%;text:DemoSession.notice;color:Theme.text;font-size:12px;wrap:word-wrap;vertical-alignment:center;}
         ToolButton{x:parent.width - 33px;width:28px;glyph:"close";hint:"Закрыть сообщение";plain:true;activated=>{DemoSession.notice="";}}
     }
+    if AccountData.auth-stage>0: AuthDialog{width:100%;height:100%;}
     Timer {interval:3500ms;running:!DemoSession.notice.is-empty;triggered=>{DemoSession.notice="";}}
 }

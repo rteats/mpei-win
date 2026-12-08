@@ -1,0 +1,40 @@
+import { LineEdit } from "std-widgets.slint";
+import { Theme, AccountData } from "theme.slint";
+import { ToolButton, Heading } from "widgets.slint";
+
+export component AuthDialog inherits Rectangle {
+    background:Theme.scrim;
+    TouchArea {}
+    Rectangle {
+        width:min(340px,root.width - 18px);height:min(236px,root.height - 18px);
+        background:Theme.raised;border-color:Theme.border;border-width:1px;border-radius:6px;
+        TouchArea {}
+        VerticalLayout {
+            padding:12px;spacing:9px;
+            HorizontalLayout {
+                Heading{text:AccountData.auth-service==1?"Вход в БАРС":"Вход в почту";horizontal-stretch:1;}
+                ToolButton{glyph:"close";plain:true;hint:"Отмена";enabled:AccountData.auth-stage>1;activated=>{AccountData.cancel();}}
+            }
+            if AccountData.auth-stage==1: Text{text:"Ожидание ответа сервера…";color:Theme.muted;font-size:12px;wrap:word-wrap;}
+            if AccountData.auth-stage==2: VerticalLayout {
+                spacing:6px;
+                account:=LineEdit{placeholder-text:"Учётная запись МЭИ";init=>{self.focus();}}
+                secret:=LineEdit{placeholder-text:"Пароль";input-type:password;accepted=>{if(!account.text.is-empty&&!secret.text.is-empty){AccountData.submit(account.text,secret.text);secret.text="";}}}
+                ToolButton{label:"Войти";enabled:!account.text.is-empty&&!secret.text.is-empty;activated=>{AccountData.submit(account.text,secret.text);secret.text="";}}
+                Text{text:"HTTPS · пароль не сохраняется";font-size:11px;color:Theme.muted;}
+            }
+            if AccountData.auth-stage==3: VerticalLayout{
+                spacing:9px;
+                Text{text:"БАРС требует дополнительную проверку. Запросить один код через MAX?";wrap:word-wrap;font-size:13px;color:Theme.text;}
+                ToolButton{label:"Получить код MAX";activated=>{AccountData.submit("yes","");}}
+            }
+            if AccountData.auth-stage==4: VerticalLayout{
+                spacing:8px;
+                Text{text:"Введите код из MAX";color:Theme.text;font-size:13px;}
+                code:=LineEdit{placeholder-text:"Код";input-type:password;init=>{self.focus();}accepted=>{if(!code.text.is-empty){AccountData.submit(code.text,"");code.text="";}}}
+                ToolButton{label:"Подтвердить";enabled:!code.text.is-empty;activated=>{AccountData.submit(code.text,"");code.text="";}}
+            }
+            Rectangle{vertical-stretch:1;}
+        }
+    }
+}

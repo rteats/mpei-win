@@ -1,0 +1,118 @@
+use crate::{AttendanceRow,BarsData,ControlActivity,ControlRow,Discipline,MainWindow,WeeklyRow};
+use mpei_rust_probe::authenticated::BarsSnapshot;
+use slint::{ComponentHandle,ModelRc,VecModel};
+use std::{cell::RefCell,rc::Rc};
+
+#[derive(Clone)]
+struct Activity { name:String, week:i32, weight:i32, weight_text:String, actual:String, mark:i32 }
+#[derive(Clone)]
+struct Subject {name:String, assessment:String, teacher:String, score:String, final_mark:String, activities:Vec<Activity>}
+fn model<T:Clone+'static>(v:Vec<T>)->ModelRc<T>{ModelRc::new(VecModel::from(v))}
+fn value(s:&str)->String{if s.trim().is_empty(){"—".into()}else{s.trim().into()}}
+fn grade(s:&str)->i32{
+    // BARS displays marks followed by a date; don't interpret dates, decimals or pass/fail text as grades.
+    let first=s.split_whitespace().next().unwrap_or("").trim_matches(|c|c=='('||c==')');
+    first.parse::<i32>().ok().filter(|v|(2..=5).contains(v)).unwrap_or(0)
+}
+fn weight(s:&str)->i32 {
+    let v=s.trim().trim_end_matches('%').trim().replace(',',".").parse::<f64>().ok();
+    // Android allows fractions of 1 or percentages. Require whole percents for this local planner.
+    let Some(mut v)=v else{return 0;};
+    if !s.contains('%') && v<=1.0 {v*=100.0;}
+    if v>0.0&&v<=100.0&&(v-v.round()).abs()<1e-6{v.round() as i32}else{0}
+}
+fn assessment(name:&str)->bool{
+    let l=name.to_lowercase();["экзамен","зачет","зачёт","аттестаци","дифференц"].iter().any(|w|l.contains(w))
+}
+fn subject(title:&str,rows:&[Vec<String>])->Subject{
+    let p:Vec<_>=title.split(',').map(str::trim).filter(|s|!s.is_empty()).collect();
+    let (name,teacher,assessment)=if let Some(i)=p.iter().rposition(|v|assessment(v)).filter(|&i|i>=2){
+        (p[..i-1].join(", "),p[i-1].to_owned(),p[i].to_owned())
+    }else if p.len()>=4{(p[..p.len()-3].join(", "),p[p.len()-3].to_owned(),p[p.len()-2].to_owned())}
+    else{(p.first().unwrap_or(&title).to_string(),p.get(1).unwrap_or(&"").to_string(),p.get(2).unwrap_or(&"").to_string())};
+    let mut s=Subject{name,teacher,assessment,score:"—".into(),final_mark:"—".into(),activities:vec![]};
+    for r in rows{
+        if r.is_empty(){continue;}
+        let lower=r[0].to_lowercase();
+        if lower.starts_with("балл текущего"){s.score=value(r.get(1).map(String::as_str).unwrap_or(""));continue;}
+        if lower.starts_with("итоговая"){s.final_mark=value(r.get(1).map(String::as_str).unwrap_or(""));continue;}
+        if lower.starts_with("контрольная неделя")||lower.starts_with("промежуточная")||r.len()!=4||lower=="название"||lower.contains("наименование контрольн")||r[1].to_lowercase().contains("вес"){continue;}
+        let actual=r[3].trim().to_owned();
+        let actual=if matches!(actual.as_str(),"—"|"-"|"∅"){String::new()}else{actual};
+        s.activities.push(Activity{name:r[0].trim_end_matches("(критерии)").trim().into(),week:r[2].trim().parse().unwrap_or(0),weight:weight(&r[1]),weight_text:value(&r[1]),mark:grade(&actual),actual});
+    }
+    s
+}
+fn eligible(s:&Subject)->bool{
+    s.assessment.to_lowercase().contains("экзамен")&&s.activities.iter().all(|a|a.weight>0&&(a.actual.is_empty()||a.mark>0))&&
+        s.activities.iter().map(|a|a.weight).sum::<i32>()==100&&s.activities.iter().any(|a|a.actual.is_empty())
+}
+fn weighted_sum(s:&Subject,plan:&[i32])->i32{s.activities.iter().zip(plan).map(|(a,p)|a.weight*if a.actual.is_empty(){*p}else{a.mark}).sum()}
+fn recommend(s:&Subject)->Vec<i32>{
+    let mut p=vec![0;s.activities.len()];if !eligible(s){return p;}
+    let mut pending:Vec<_>=s.activities.iter().enumerate().filter_map(|(i,a)|a.actual.is_empty().then_some(i)).collect();
+    pending.sort_by_key(|i|std::cmp::Reverse(s.activities[*i].weight));
+    for &i in &pending{p[i]=3;}
+    for i in pending{while p[i]<5&&weighted_sum(s,&p)<420{p[i]+=1;}}
+    p
+}
+fn detail(ui:&MainWindow,subjects:&[Subject],plans:&[Vec<i32>],idx:i32){
+    let g=ui.global::<BarsData>();if idx<0||idx as usize>=subjects.len(){g.set_selected_index(-1);g.set_activities(model(vec![]));g.set_can_plan(false);return;}
+    let s=&subjects[idx as usize];let p=&plans[idx as usize];let ok=eligible(s);
+    g.set_selected_index(idx);g.set_graded(s.activities.iter().filter(|a|!a.actual.is_empty()).count() as i32);g.set_can_plan(ok);
+    let sum=weighted_sum(s,p);g.set_forecast(if ok{format!("{},{:02}",sum/100,sum%100).into()}else{"—".into()});g.set_target_met(ok&&sum>=420);
+    g.set_activities(model(s.activities.iter().zip(p).map(|(a,p)|ControlActivity{name:a.name.clone().into(),week:a.week,weight:a.weight,mark:a.mark,planned:if ok&&a.actual.is_empty(){*p}else{0},actual_text:a.actual.clone().into(),weight_text:a.weight_text.clone().into()}).collect()));
+}
+fn weekly(data:&[Vec<String>])->(Vec<String>,Vec<WeeklyRow>){
+    let Some(header)=data.first() else{return(vec![],vec![]);};
+    let mut columns=vec![];
+    let mut skip=1;
+    // The real two-line table uses a first heading with colspan and
+    // a second row of week numbers; summary columns follow the weeks.
+    if let Some(row)=data.get(1).filter(|r|!r.is_empty()&&r.iter().all(|v|v.trim().parse::<u32>().is_ok())){
+        columns.extend(row.iter().cloned());
+        let Some(i)=header.iter().position(|v|v.to_lowercase().contains("недел")) else{return(vec![],vec![]);};
+        columns.extend(header.iter().skip(i+1).cloned());skip=2;
+    }else if header.len()>1 {columns.extend(header.iter().skip(1).cloned());}
+    let rows=data.iter().skip(skip).filter(|r|r.len()==columns.len()+1&&!r[0].is_empty()).map(|r|WeeklyRow{
+        name:r[0].clone().into(),marks:model(r.iter().skip(1).map(|v|if v=="∅"{"".into()}else{v.clone().into()}).collect())
+    }).collect();
+    (columns,rows)
+}
+fn attendance(rows:&[Vec<String>])->Vec<AttendanceRow>{
+    rows.iter().skip(2).filter(|r|r.len()==7&&!r[0].trim().is_empty()).map(|r|AttendanceRow{name:r[0].clone().into(),classes:value(&r[1]).into(),missed:value(&r[2]).into(),excused:value(&r[3]).into(),percent:value(&r[4]).into(),planned:value(&r[5]).into(),plan_percent:value(&r[6]).into()}).collect()
+}
+pub fn clear(ui:&MainWindow){
+    let g=ui.global::<BarsData>();g.set_selected_index(-1);g.set_disciplines(model(vec![]));g.set_weekly(model(vec![]));g.set_attendance(model(vec![]));g.set_controls(model(vec![]));g.set_activities(model(vec![]));g.set_profile("".into());g.set_semester("".into());g.set_can_plan(false);g.on_select(|_|{});g.on_choose_grade(|_,_|{});g.on_recommend(||{});
+}
+pub fn apply(ui:&MainWindow,snapshot:BarsSnapshot){
+    clear(ui);
+    let subjects=Rc::new(snapshot.disciplines.iter().map(|(title,rows)|subject(title,rows)).collect::<Vec<_>>());
+    let plans=Rc::new(RefCell::new(subjects.iter().map(recommend).collect::<Vec<_>>()));
+    let g=ui.global::<BarsData>();g.set_profile(snapshot.profile.into());g.set_semester(snapshot.semester.into());
+    g.set_disciplines(model(subjects.iter().map(|s|Discipline{name:s.name.clone().into(),assessment:s.assessment.clone().into(),teacher:s.teacher.clone().into(),marks:model(s.activities.iter().filter_map(|a|(a.mark>0).then_some(a.mark)).collect()),score:s.score.clone().into(),final_mark:s.final_mark.clone().into()}).collect()));
+    let (columns,rows)=weekly(&snapshot.weekly);g.set_week_columns(model(columns.into_iter().map(Into::into).collect()));g.set_current_week_column(-1);g.set_weekly(model(rows));
+    g.set_attendance(model(attendance(&snapshot.attendance)));
+    let mut controls=subjects.iter().enumerate().flat_map(|(i,s)|s.activities.iter().map(move|a|ControlRow{subject_index:i as i32,subject:s.name.clone().into(),activity:a.name.clone().into(),week:a.week,weight:a.weight,mark:a.mark,actual_text:a.actual.clone().into(),weight_text:a.weight_text.clone().into()})).collect::<Vec<_>>();
+    controls.sort_by_key(|r|r.week);g.set_controls(model(controls));g.set_status("".into());
+    let (weak,s,p)=(ui.as_weak(),subjects.clone(),plans.clone());
+    g.on_select(move |i|{if let Some(ui)=weak.upgrade(){detail(&ui,&s,&p.borrow(),i);}});
+    let (weak,s,p)=(ui.as_weak(),subjects.clone(),plans.clone());
+    g.on_choose_grade(move |j,m|{
+        let Some(ui)=weak.upgrade() else{return;};let i=ui.global::<BarsData>().get_selected_index();
+        if i<0||!(3..=5).contains(&m){return;}let Some(subject)=s.get(i as usize)else{return;};
+        if eligible(subject)&&subject.activities.get(j as usize).is_some_and(|a|a.actual.is_empty()){
+            p.borrow_mut()[i as usize][j as usize]=m;detail(&ui,&s,&p.borrow(),i);
+        }
+    });
+    let weak=ui.as_weak();g.on_recommend(move||{let Some(ui)=weak.upgrade()else{return;};let i=ui.global::<BarsData>().get_selected_index();if i<0{return;}if let Some(s)=subjects.get(i as usize){plans.borrow_mut()[i as usize]=recommend(s);detail(&ui,&subjects,&plans.borrow(),i);}});
+}
+#[cfg(test)]
+mod tests{
+    use super::*;
+    #[test]fn real_report_does_not_invent_marks(){
+        let rows=vec![vec!["Лабораторная".into(),"20%".into(),"2".into(),"5 (07.12.2026)".into()],vec!["Работа".into(),"80%".into(),"3".into(),"".into()]];
+        let s=subject("Математика, Иванов, Экзамен, 2026",&rows);
+        assert!(eligible(&s));assert_eq!(s.activities[0].mark,5);assert_eq!(recommend(&s),vec![0,4]);assert_eq!(grade("4,5"),0);
+    }
+}

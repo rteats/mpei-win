@@ -1,4 +1,4 @@
-use super::{MAIL, Options, Page, Probe, Result, Service, form_body, hidden, json_body, session};
+use super::{MAIL, Options, Page, Probe, Result, Service, form_body, AuthPrompt, TerminalPrompt, json_body, session};
 use reqwest::Url;
 use scraper::{Html, Selector};
 use serde_json::{Value, json};
@@ -35,19 +35,17 @@ fn login_form(page: &Page) -> Result<Form> {
     }).collect();
     Ok(Form { action, fields, user, password })
 }
-fn login(probe: &mut Probe) -> Result<String> {
+pub(super) fn login(probe: &mut Probe, prompt: &mut dyn AuthPrompt) -> Result<String> {
     let page = probe.get("login page",url("/owa/"),Options { follow_redirects:true,allow_basic:true,..Options::default() })?;
     if page.status == 401 {
         println!("Server requested HTTP Basic authentication over HTTPS.");
-        let account = hidden("MPEI mail account (hidden): ")?.trim().to_owned();
-        let password = hidden("Password: ")?;
+        let (account,password)=prompt.credentials(Service::Mail)?;
         if account.is_empty() || account.contains(':') || password.is_empty() { return Err("Empty or invalid credentials.".into()); }
         probe.auth = Some((account,password));
         probe.get("Basic authentication",page.url,Options {follow_redirects:true,skip_body:true,..Options::default()})?;
     } else {
         let form = login_form(&page)?;
-        let account = hidden("MPEI mail account (hidden): ")?.trim().to_owned();
-        let password = hidden("Password: ")?;
+        let (account,password)=prompt.credentials(Service::Mail)?;
         if account.is_empty() || password.is_empty() { return Err("Empty credentials.".into()); }
         let mut fields = form.fields; fields.push((form.user,account)); fields.push((form.password,password));
         let mut opt = Options::default().referer(&page.url).header("Origin",MAIL).header("Content-Type","application/x-www-form-urlencoded"); opt.allow_redirect = true; opt.skip_body = true;
@@ -56,7 +54,7 @@ fn login(probe: &mut Probe) -> Result<String> {
     }
     verify(probe,None)
 }
-fn verify(probe: &mut Probe, expected: Option<&str>) -> Result<String> {
+pub(super) fn verify(probe: &mut Probe, expected: Option<&str>) -> Result<String> {
     let data = probe.post("session verification",url("/owa/sessiondata.ashx?appcacheclient=0"),vec![],Options::default().header("Origin",MAIL).header("Referer",ROOT).header("Accept","*/*"))?.json()?;
     let settings = &data["owaUserConfig"]["SessionSettings"];
     let identity = ["UserPrincipalName","UserEmailAddress","LogonEmailAddress"].iter().find_map(|k| settings[*k].as_str().map(str::trim).filter(|s| !s.is_empty())).ok_or("Authenticated mailbox identity missing.")?;
@@ -65,7 +63,7 @@ fn verify(probe: &mut Probe, expected: Option<&str>) -> Result<String> {
     println!("SUCCESS: authenticated mailbox identity verified.");
     Ok(account)
 }
-fn verify_exchange(value: &Value) -> Result<()> {
+pub(super) fn verify_exchange(value: &Value) -> Result<()> {
     if !value.is_object() || value["ResponseCode"].as_str().unwrap_or("NoError") != "NoError" || value["ResponseClass"].as_str().unwrap_or("Success") != "Success" { return Err("Exchange rejected the read-only request.".into()); }
     Ok(())
 }
@@ -73,8 +71,8 @@ fn verify_exchange(value: &Value) -> Result<()> {
 fn envelope(action: &str, body: Value) -> Value {
     json!({"__type":format!("{action}JsonRequest:#Exchange"),"Header":{"__type":"JsonRequestHeaders:#Exchange","RequestServerVersion":"Exchange2013","TimeZoneContext":{"__type":"TimeZoneContext:#Exchange","TimeZoneDefinition":{"__type":"TimeZoneDefinitionType:#Exchange","Id":"Russian Standard Time"}}},"Body":body})
 }
-fn service(probe: &mut Probe, action: &str, body: Value) -> Result<Value> {
-    let (action_id,action_name) = match action { "FindFolder" => ("-8","FindFolder"), "FindConversation" => ("-5","Browse_All"), _ => return Err("Only read-only mailbox requests allowed.".into()) };
+pub(super) fn service(probe: &mut Probe, action: &str, body: Value) -> Result<Value> {
+    let (action_id,action_name) = match action { "FindFolder" => ("-8","FindFolder"), "FindConversation" => ("-5","Browse_All"), "GetConversationItems" => ("-8","GetConversationItemsAction"), "FindItem" => ("-35","Browse_All"), "GetItem" => ("-37","GetMailItem"), _ => return Err("Only read-only mailbox requests allowed.".into()) };
     let mut route = url("/owa/service.svc"); route.query_pairs_mut().append_pair("action",action).append_pair("ID",action_id).append_pair("AC","1");
     let values: BTreeSet<String> = probe.cookies.get_request_values(&route).filter(|(k,_)| k.eq_ignore_ascii_case("X-OWA-CANARY")).map(|(_,v)| v.to_owned()).collect();
     if values.len() != 1 { return Err("Missing or ambiguous X-OWA-CANARY cookie.".into()); }
@@ -87,9 +85,9 @@ fn service(probe: &mut Probe, action: &str, body: Value) -> Result<Value> {
     let value = probe.post(action,route,json_body(&payload)?,opt)?.json()?;
     let body = &value["Body"]; verify_exchange(body)?; Ok(body.clone())
 }
-fn paging(offset: u64,count: u64) -> Value { json!({"__type":"IndexedPageView:#Exchange","BasePoint":"Beginning","Offset":offset,"MaxEntriesReturned":count}) }
-fn folder_body(offset: u64) -> Value { json!({"__type":"FindFolderRequest:#Exchange","Traversal":"Deep","FolderShape":{"__type":"FolderResponseShape:#Exchange","BaseShape":"AllProperties","AdditionalProperties":[{"__type":"ExtendedPropertyUri:#Exchange","PropertyTag":"0x10f4","PropertyType":"Boolean"}]},"ParentFolderIds":[{"__type":"DistinguishedFolderId:#Exchange","Id":"msgfolderroot"}],"Paging":paging(offset,100)}) }
-fn inbox_body() -> Value { json!({"__type":"FindConversationRequest:#Exchange","ParentFolderId":{"__type":"TargetFolderId:#Exchange","BaseFolderId":{"__type":"DistinguishedFolderId:#Exchange","Id":"inbox"}},"ConversationShape":{"__type":"ConversationResponseShape:#Exchange","BaseShape":"IdOnly"},"ShapeName":"ConversationListView","Paging":paging(0,10),"ViewFilter":"All","SortOrder":[{"__type":"SortResults:#Exchange","Order":"Descending","Path":{"__type":"PropertyUri:#Exchange","FieldURI":"ConversationLastDeliveryTime"}}]}) }
+pub(super) fn paging(offset: u64,count: u64) -> Value { json!({"__type":"IndexedPageView:#Exchange","BasePoint":"Beginning","Offset":offset,"MaxEntriesReturned":count}) }
+pub(super) fn folder_body(offset: u64) -> Value { json!({"__type":"FindFolderRequest:#Exchange","Traversal":"Deep","FolderShape":{"__type":"FolderResponseShape:#Exchange","BaseShape":"AllProperties","AdditionalProperties":[{"__type":"ExtendedPropertyUri:#Exchange","PropertyTag":"0x10f4","PropertyType":"Boolean"}]},"ParentFolderIds":[{"__type":"DistinguishedFolderId:#Exchange","Id":"msgfolderroot"}],"Paging":paging(offset,100)}) }
+pub(super) fn inbox_body() -> Value { json!({"__type":"FindConversationRequest:#Exchange","ParentFolderId":{"__type":"TargetFolderId:#Exchange","BaseFolderId":{"__type":"DistinguishedFolderId:#Exchange","Id":"inbox"}},"ConversationShape":{"__type":"ConversationResponseShape:#Exchange","BaseShape":"IdOnly"},"ShapeName":"ConversationListView","Paging":paging(0,10),"ViewFilter":"All","SortOrder":[{"__type":"SortResults:#Exchange","Order":"Descending","Path":{"__type":"PropertyUri:#Exchange","FieldURI":"ConversationLastDeliveryTime"}}]}) }
 fn folders(probe: &mut Probe) -> Result<Vec<String>> {
     let mut found = BTreeMap::new(); let mut offset = 0;
     for _ in 0..5 {
@@ -119,7 +117,7 @@ fn inbox(probe: &mut Probe) -> Result<Vec<Value>> {
     Ok(rows.clone())
 }
 pub fn run(probe: &mut Probe, expected: Option<&str>, path: &Path, show: bool) -> Result<()> {
-    let account = match expected { Some(id) => verify(probe,Some(id))?, None => login(probe)? };
+    let account = match expected { Some(id) => verify(probe,Some(id))?, None => login(probe,&mut TerminalPrompt)? };
     session::save(path,&account,&probe.cookies)?;
     let folders = folders(probe)?;
     let rows = inbox(probe)?;
@@ -160,3 +158,4 @@ mod tests {
         assert_eq!(inbox_body()["ParentFolderId"]["BaseFolderId"]["Id"],"inbox");
     }
 }
+

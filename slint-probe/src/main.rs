@@ -5,6 +5,8 @@ slint::include_modules!();
 mod bars_demo;
 mod calendar_demo;
 mod schedule_live;
+mod bars_live;
+mod accounts_live;
 
 const WEEKDAYS: [&str; 6] = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
 
@@ -44,11 +46,13 @@ fn set_week(ui: &MainWindow, date: NaiveDate) {
 
 fn main() -> Result<(), slint::PlatformError> {
     let ui = MainWindow::new()?;
-    bars_demo::init(&ui);
+    let demo = std::env::args().any(|a| a == "--demo") || cfg!(feature="live-preview");
+    if demo { bars_demo::init(&ui); }
     calendar_demo::init(&ui);
     set_week(&ui, Local::now().date_naive());
-    if !std::env::args().any(|a| a == "--demo") {
-        if let Err(e) = schedule_live::init(&ui) { ui.global::<DemoSession>().set_notice(e.into()); }
+    let _account_timer = if demo { None } else { Some(accounts_live::init(&ui)) };
+    if !demo {
+        if let Err(e) = schedule_live::init(&ui) { ui.global::<ScheduleData>().set_live(true);ui.global::<ScheduleData>().set_status(e.into()); }
     }
 
     let weak = ui.as_weak();

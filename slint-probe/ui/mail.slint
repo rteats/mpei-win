@@ -1,14 +1,28 @@
 import { LineEdit, TextEdit, ScrollView } from "std-widgets.slint";
-import { Theme, DemoSession } from "theme.slint";
+import { Theme, DemoSession, AccountData } from "theme.slint";
 import { ToolButton, Heading, Rule, SignedOut } from "widgets.slint";
 import { Icon } from "icon.slint";
 
-struct Folder { name: string, glyph: string }
-struct Message {
-    folder: int, sender: string, address: string, subject: string,
+export struct Folder { name: string, glyph: string }
+export struct Message {
+    id: string, folder: int, sender: string, address: string, subject: string,
     preview: string, body: string, date: string, attachment: bool, unread: bool
 }
 
+export global MailData {
+    in property <[Folder]> folders: [];
+    in property <[Message]> messages: [];
+    in property <int> folder: 0;
+    in property <int> revision: 0;
+    in property <string> status: "";
+    in property <string> reader-body: "";
+    in property <string> reader-address: "";
+    in property <bool> more: false;
+    in property <int> unread: 0;
+    callback open-folder(int);
+    callback open-message(string);
+    callback more-messages();
+}
 component MessageRow inherits Rectangle {
     in property <Message> message;
     in property <bool> selected;
@@ -46,7 +60,9 @@ export component MailPage inherits Rectangle {
     changed composing => { root.dismiss-popup(); }
     property <string> query: "";
     property <int> folder: 0;
-    property <int> selected: 0;
+    property <int> selected: AccountData.live ? -1 : 0;
+    property <int> revision: MailData.revision;
+    changed revision => { if(AccountData.live){root.folder=MailData.folder;root.selected=-1;root.reader-open=false;root.composing=false;root.folder-popup=false;} }
     property <bool> read-first: false;
     property <bool> read-third: false;
     property <bool> show-copies: false;
@@ -56,30 +72,36 @@ export component MailPage inherits Rectangle {
     property <string> draft-subject: "";
     property <string> draft-body: "";
     property <bool> draft-attachment: false;
-    property <[Folder]> folders: [
+    property <[Folder]> demo-folders: [
         {name:"Входящие",glyph:"inbox"},{name:"Черновики",glyph:"draft"},
         {name:"Отправленные",glyph:"send"},{name:"Архив",glyph:"archive"},
         {name:"Спам",glyph:"spam"},{name:"Удалённые",glyph:"trash"}
     ];
-    property <[Message]> messages: [
-        {folder:0,sender:"Кафедра ИВТ",address:"department@example.invalid",subject:"Материалы к лабораторной",preview:"Добрый день! Направляем материалы…",body:"Добрый день!\n\nНаправляем материалы к следующей лабораторной работе. Ознакомьтесь с заданием перед занятием.\n\nС уважением,\nкафедра ИВТ",date:"10:42",attachment:true,unread:true},
-        {folder:0,sender:"Деканат",address:"office@example.invalid",subject:"Расписание консультаций",preview:"На следующей неделе состоятся консультации.",body:"Здравствуйте!\n\nНа следующей неделе состоятся консультации. Уточните время у преподавателя.",date:"09:15",attachment:false,unread:false},
-        {folder:0,sender:"Петрова А. С.",address:"teacher@example.invalid",subject:"Контрольная работа",preview:"Напоминаю о контрольной работе…",body:"Добрый день!\n\nНапоминаю о контрольной работе на следующем занятии. Подготовьте вопросы к консультации.",date:"07.12",attachment:false,unread:true},
-        {folder:0,sender:"Библиотека",address:"library@example.invalid",subject:"Новые учебные материалы",preview:"В каталоге появились новые пособия.",body:"В каталоге появились новые учебные пособия по программированию.",date:"05.12",attachment:false,unread:false},
-        {folder:0,sender:"Студенческий совет",address:"students@example.invalid",subject:"Встреча в пятницу",preview:"Приглашаем на встречу студентов.",body:"Приглашаем на встречу студентов в пятницу.",date:"04.12",attachment:false,unread:false},
-        {folder:2,sender:"Деканат",address:"office@example.invalid",subject:"Вопрос о консультации",preview:"Добрый день! Подскажите…",body:"Добрый день! Подскажите, когда состоится консультация?",date:"03.12",attachment:false,unread:false},
-        {folder:3,sender:"Библиотека",address:"library@example.invalid",subject:"Экскурсия по библиотеке",preview:"Приглашаем на экскурсию.",body:"Приглашаем на экскурсию по библиотеке.",date:"01.12",attachment:false,unread:false}
+    property <[Message]> demo-messages: [
+        {id:"",folder:0,sender:"Кафедра ИВТ",address:"department@example.invalid",subject:"Материалы к лабораторной",preview:"Добрый день! Направляем материалы…",body:"Добрый день!\n\nНаправляем материалы к следующей лабораторной работе. Ознакомьтесь с заданием перед занятием.\n\nС уважением,\nкафедра ИВТ",date:"10:42",attachment:true,unread:true},
+        {id:"",folder:0,sender:"Деканат",address:"office@example.invalid",subject:"Расписание консультаций",preview:"На следующей неделе состоятся консультации.",body:"Здравствуйте!\n\nНа следующей неделе состоятся консультации. Уточните время у преподавателя.",date:"09:15",attachment:false,unread:false},
+        {id:"",folder:0,sender:"Петрова А. С.",address:"teacher@example.invalid",subject:"Контрольная работа",preview:"Напоминаю о контрольной работе…",body:"Добрый день!\n\nНапоминаю о контрольной работе на следующем занятии. Подготовьте вопросы к консультации.",date:"07.12",attachment:false,unread:true},
+        {id:"",folder:0,sender:"Библиотека",address:"library@example.invalid",subject:"Новые учебные материалы",preview:"В каталоге появились новые пособия.",body:"В каталоге появились новые учебные пособия по программированию.",date:"05.12",attachment:false,unread:false},
+        {id:"",folder:0,sender:"Студенческий совет",address:"students@example.invalid",subject:"Встреча в пятницу",preview:"Приглашаем на встречу студентов.",body:"Приглашаем на встречу студентов в пятницу.",date:"04.12",attachment:false,unread:false},
+        {id:"",folder:2,sender:"Деканат",address:"office@example.invalid",subject:"Вопрос о консультации",preview:"Добрый день! Подскажите…",body:"Добрый день! Подскажите, когда состоится консультация?",date:"03.12",attachment:false,unread:false},
+        {id:"",folder:3,sender:"Библиотека",address:"library@example.invalid",subject:"Экскурсия по библиотеке",preview:"Приглашаем на экскурсию.",body:"Приглашаем на экскурсию по библиотеке.",date:"01.12",attachment:false,unread:false}
     ];
+    property <[Folder]> folders: AccountData.live ? MailData.folders : root.demo-folders;
+    property <[Message]> messages: AccountData.live ? MailData.messages : root.demo-messages;
     property <Message> current: root.messages[max(0,root.selected)];
     pure function matches(i: int) -> bool {
         return root.messages[i].folder == root.folder &&
             (root.query.is-empty || (root.messages[i].sender + " " + root.messages[i].subject + " " + root.messages[i].preview).to-lowercase().replace-all(root.query.to-lowercase(),"") != (root.messages[i].sender + " " + root.messages[i].subject + " " + root.messages[i].preview).to-lowercase());
     }
     function select-folder(i: int) {
+        if(AccountData.live && AccountData.mail-busy){return;}
         root.folder=i;root.folder-popup=false;root.selected=-1;root.reader-open=false;root.composing=false;
+        if(AccountData.live){MailData.open-folder(i);}
     }
     function open-message(i: int) {
+        if(AccountData.live && AccountData.mail-busy){return;}
         root.folder-popup=false;root.selected=i;root.reader-open=true;root.composing=false;
+        if(AccountData.live){MailData.open-message(root.messages[i].id);return;}
         if (i==0) {root.read-first=true;}
         if (i==2) {root.read-third=true;}
     }
@@ -100,9 +122,9 @@ export component MailPage inherits Rectangle {
             Heading{text:"Почта";}
             Rectangle{horizontal-stretch:1;}
             ToolButton{glyph:"search";hint:"Поиск по папке";plain:true;active:root.searching;activated=>{root.dismiss-popup();if(!root.split&&root.reader-open){root.reader-open=false;root.composing=false;root.searching=true;}else{root.searching=!root.searching;if(!root.searching){root.query="";}}}}
-            ToolButton{glyph:"compose";label:root.width>=460px?"Написать":"";hint:"Написать письмо (демо)";activated=>{root.new-message();}}
-            ToolButton{glyph:"refresh";hint:"Обновить почту";plain:true;activated=>{DemoSession.notice="Почта обновлена (демо)";}}
-            ToolButton{glyph:"user";hint:"Учётная запись (демо)";plain:true;activated=>{DemoSession.notice="Демонстрационная учётная запись";}}
+            ToolButton{glyph:"compose";label:root.width>=460px?"Написать":"";hint:AccountData.live?"Отправка пока не подключена":"Написать письмо (демо)";enabled:!AccountData.live;activated=>{root.new-message();}}
+            ToolButton{glyph:"refresh";hint:"Обновить почту";plain:true;enabled:!AccountData.mail-busy;activated=>{if(AccountData.live){AccountData.refresh(2);}else{DemoSession.notice="Почта обновлена (демо)";}}}
+            ToolButton{glyph:"user";hint:"Учётная запись";plain:true;activated=>{DemoSession.notice=AccountData.live?AccountData.mail-status:"Демонстрационная учётная запись";}}
         }
         if root.search-visible: LineEdit {
             x:0px;y:34px;width:parent.width;height:30px;text<=>root.query;
@@ -122,7 +144,7 @@ export component MailPage inherits Rectangle {
                         activated=>{root.select-folder(i);}
                     }
                     Rectangle{vertical-stretch:1;}
-                    Text{text:"Демо";font-size:11px;color:Theme.faint;}
+                    Text{text:AccountData.live?"HTTP · только чтение":"Демо";font-size:11px;color:Theme.faint;}
                 }
             }
             list-pane := Rectangle {
@@ -133,18 +155,18 @@ export component MailPage inherits Rectangle {
                     x:6px;y:3px;width:parent.width - 12px;height:28px;spacing:3px;
                     ToolButton {
                         label:root.folders[root.folder].name;glyph:root.three-pane?"":"down";hint:"Выбрать папку";plain:true;
-                        enabled:!root.composing;
+                        enabled:!root.composing&&!AccountData.mail-busy;
                         activated=>{if (!root.three-pane && !root.composing){root.folder-popup=!root.folder-popup;}}
                     }
                     Rectangle{horizontal-stretch:1;}
-                    Text{visible:root.folder==0;text:"\{(root.read-first?0:1)+(root.read-third?0:1)}";color:Theme.muted;font-size:12px;vertical-alignment:center;}
+                    Text{visible:root.folder==0;text:AccountData.live?"\{MailData.unread}":"\{(root.read-first?0:1)+(root.read-third?0:1)}";color:Theme.muted;font-size:12px;vertical-alignment:center;}
                 }
                 Rule{y:34px;}
                 ScrollView {
                     x:1px;y:35px;width:parent.width - 2px;height:max(1px,parent.height - 36px);
                     VerticalLayout {
                         spacing:0px;
-                        if root.folder==1: Rectangle {
+                        if !AccountData.live && root.folder==1: Rectangle {
                             height:54px;background:touch.has-hover?Theme.hover:Theme.canvas;
                             Text{x:9px;y:8px;width:parent.width - 18px;text:root.draft-subject.is-empty?"Новое письмо":root.draft-subject;color:Theme.text;overflow:elide;font-size:12px;}
                             Text{x:9px;y:29px;text:"Открыть черновик";color:Theme.muted;font-size:11px;}
@@ -153,10 +175,11 @@ export component MailPage inherits Rectangle {
                         for m[i] in root.messages: MessageRow {
                             visible:root.matches(i);height:root.matches(i)?66px:0px;
                             message:m;selected:root.selected==i&&!root.composing;
-                            unread:m.unread && (i!=0||!root.read-first) && (i!=2||!root.read-third);
+                            unread:m.unread && (AccountData.live || ((i!=0||!root.read-first) && (i!=2||!root.read-third)));
                             activated=>{root.open-message(i);}
                         }
-                        if root.folder>=4: Text{text:"Нет писем";font-size:12px;color:Theme.muted;horizontal-alignment:center;height:45px;}
+                        if (!AccountData.live && root.folder>=4) || (AccountData.live && !MailData.status.is-empty): Text{text:AccountData.live?MailData.status:"Нет писем";wrap:word-wrap;font-size:12px;color:Theme.muted;horizontal-alignment:center;height:45px;}
+                        if AccountData.live && MailData.more: ToolButton { label:"Ещё письма"; enabled:!AccountData.mail-busy; activated=>{MailData.more-messages();} }
                         Rectangle{vertical-stretch:1;}
                     }
                 }
@@ -171,8 +194,8 @@ export component MailPage inherits Rectangle {
                     HorizontalLayout {
                         x:7px;y:4px;width:parent.width - 14px;height:28px;spacing:4px;
                         if !root.split: ToolButton{glyph:"prev";hint:"Назад к списку";plain:true;activated=>{root.dismiss-popup();root.reader-open=false;}}
-                        ToolButton{glyph:"reply";hint:"Ответить";plain:true;activated=>{root.reply-message(false);}}
-                        ToolButton{glyph:"forward";hint:"Переслать";plain:true;activated=>{root.reply-message(true);}}
+                        ToolButton{glyph:"reply";hint:"Ответить";enabled:!AccountData.live;plain:true;activated=>{root.reply-message(false);}}
+                        ToolButton{glyph:"forward";hint:"Переслать";enabled:!AccountData.live;plain:true;activated=>{root.reply-message(true);}}
                         Rectangle{horizontal-stretch:1;}
                     }
                     Rule{y:36px;}
@@ -182,16 +205,17 @@ export component MailPage inherits Rectangle {
                             padding:12px;spacing:8px;
                             Text{text:root.current.subject;font-size:16px;font-weight:600;color:Theme.text;wrap:word-wrap;}
                             Text{text:root.current.sender+" · "+root.current.date;font-size:12px;color:Theme.text;wrap:word-wrap;}
-                            Text{text:root.current.address;font-size:11px;color:Theme.muted;wrap:word-wrap;}
+                            Text{text:AccountData.live?MailData.reader-address:root.current.address;font-size:11px;color:Theme.muted;wrap:word-wrap;}
                             Rule{}
-                            Text{text:root.current.body;color:Theme.text;font-size:13px;wrap:word-wrap;}
-                            if root.current.attachment: Rectangle {
+                            Text{text:AccountData.live?MailData.reader-body:root.current.body;color:Theme.text;font-size:13px;wrap:word-wrap;}
+                            if root.current.attachment && !AccountData.live: Rectangle {
                                 height:50px;border-radius:4px;background:Theme.surface;border-color:Theme.border;border-width:1px;
                                 Icon{x:9px;width:16px;height:16px;glyph:"attachment";}
                                 Text{x:34px;y:7px;width:parent.width - 70px;text:"Задание.pdf";color:Theme.text;font-size:12px;overflow:elide;}
                                 Text{x:34px;y:26px;text:"PDF · 248 КБ · демо";color:Theme.muted;font-size:11px;}
                                 ToolButton{x:parent.width - 35px;width:28px;glyph:"download";hint:"Демо: файл не загружается";plain:true;activated=>{DemoSession.notice="Вложение демонстрационное";}}
                             }
+                            if root.current.attachment && AccountData.live: Text {text:"Есть вложения · загрузка пока недоступна";font-size:11px;color:Theme.muted;wrap:word-wrap;}
                             Rectangle{vertical-stretch:1;}
                         }
                     }
@@ -258,6 +282,6 @@ export component MailPage inherits Rectangle {
     }
     SignedOut {
         width:100%;height:100%;visible:!DemoSession.mail-connected;
-        title:"Почта не подключена";connect=>{DemoSession.mail-connected=true;}
+        title:AccountData.mail-busy?"Загрузка почты…":"Почта не подключена";busy:AccountData.mail-busy;status:AccountData.mail-status;connect=>{if(AccountData.live){AccountData.connect(2);}else{DemoSession.mail-connected=true;}}
     }
 }

@@ -1,4 +1,4 @@
-use super::{ACCEPT, BARS, Options, Page, Probe, Result, Service, form_body, hidden, input, session};
+use super::{ACCEPT, BARS, Options, Page, Probe, Result, Service, form_body, AuthPrompt, TerminalPrompt, session};
 use reqwest::Url;
 use scraper::{ElementRef, Html, Selector};
 use std::{collections::BTreeSet, path::Path, time::{SystemTime, UNIX_EPOCH}};
@@ -82,22 +82,21 @@ fn own_page(probe: &mut Probe, mut page: Page, after_code: bool) -> Result<(Page
     }
     Ok((page,student))
 }
-fn login(probe: &mut Probe) -> Result<(Page,String)> {
+fn login(probe: &mut Probe, prompt: &mut dyn AuthPrompt) -> Result<(Page,String)> {
     let page = probe.get("login page", url(MENU), opts())?;
     let login = form(&page, "Password")?.ok_or("No recognized login form; no credentials requested.")?;
-    let account = hidden("MPEI account (hidden): ")?.trim().to_owned();
-    let password = hidden("Password: ")?;
+    let (account,password) = prompt.credentials(Service::Bars)?;
     if account.is_empty() || password.is_empty() { return Err("Empty credentials.".into()); }
     let page = post(probe, "credentials", &page, &login, vec![("Account".into(), account),("Password".into(),password),("RememberMe".into(),"true".into())])?;
     if let Some(challenge) = form(&page, "AF2_Code")? {
         println!("MAX verification required.");
-        if !input("Request one MAX code? [y/N]: ")?.eq_ignore_ascii_case("y") { return Err("Cancelled; no code requested.".into()); }
+        if !prompt.confirm_max()? { return Err("Cancelled; no code requested.".into()); }
         let mut delivery = url("/bars_web/Auth/JSON_SendAF2_Code");
         let now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| "Invalid system time.")?.as_millis().to_string();
         delivery.query_pairs_mut().append_pair("tid","3").append_pair("_", &now);
         let reply = probe.get("MAX delivery", delivery, Options::default().follow().referer(&page.url).header("Accept", "application/json, */*;q=0.8").header("X-Requested-With","XMLHttpRequest"))?;
         if reply.json()?["success"].as_bool() != Some(true) { return Err("MAX delivery not confirmed.".into()); }
-        let code = hidden("MAX code: ")?.trim().to_owned();
+        let code = prompt.max_code()?.trim().to_owned();
         if code.is_empty() { return Err("Empty code; no code submitted.".into()); }
         let page = post(probe, "code confirmation", &page, &challenge, vec![("AF2_Code".into(),code)])?;
         own_page(probe,page,true)
@@ -142,14 +141,14 @@ fn weekly(page: &Page) -> Result<Vec<Vec<String>>> {
     if tables.next().is_some() || data.len() < 2 { return Err("Weekly grade table incomplete.".into()); }
     Ok(data)
 }
-pub fn run(probe: &mut Probe, expected: Option<&str>, path: &Path, show: bool) -> Result<()> {
+pub(super) fn snapshot(probe: &mut Probe, expected: Option<&str>, path: &Path, prompt: &mut dyn AuthPrompt) -> Result<super::authenticated::BarsSnapshot> {
     let (page,student) = match expected {
         Some(id) => {
             if !id_valid(id) { return Err("Invalid saved student identity.".into()); }
             let mut options = opts(); options.student = Some(id.to_owned());
             (probe.get("saved session",scoped(MAIN,id),options)?,id.to_owned())
         },
-        None => login(probe)?,
+        None => login(probe,prompt)?,
     };
     require_study(&page,MAIN,&student)?;
     let grades = marks(&page)?;
@@ -161,9 +160,30 @@ pub fn run(probe: &mut Probe, expected: Option<&str>, path: &Path, show: bool) -
     if !probe.cookies.get_request_values(&scoped(MAIN,&student)).any(|(k,v)| k == "ses_bars" && !v.is_empty()) { return Err("Valid ses_bars cookie missing.".into()); }
     println!("SUCCESS: verified HTTP academic pages; {} disciplines, {} summary rows.",grades.len(),summary.len());
     session::save(path,&student,&probe.cookies)?;
+    let doc=Html::parse_document(&page.body);
+    let profile=doc.select(&select("#div-FormHeader .row .col-sm, #div-FormHeader .form-row .col-sm")).next().map(clean).unwrap_or_default();
+    let semester=doc.select(&select("#ddl_StudyFilterSemester option[selected], .filter-option-inner-inner")).next().map(clean).unwrap_or_default();
+    let summary_doc=Html::parse_document(&report.body);
+    let grade_table=summary_doc.select(&select("#tableMarkSummary")).next().ok_or("Weekly table missing.")?;
+    let attendance=summary_doc.select(&select("#tableSkipSummary")).next().map(report_rows).unwrap_or_default();
+    Ok(super::authenticated::BarsSnapshot{disciplines:grades,weekly:report_rows(grade_table),attendance,profile,semester})
+}
+fn report_rows(el: ElementRef<'_>) -> Vec<Vec<String>> {
+    // Drop responsive duplicate rows; preserve empty cells and header positions.
+    el.select(&select("tr:not(.summary-header-min)")).map(|r| r.select(&select("th,td")).map(|c| {
+        let mut parts=Vec::new();
+        for n in c.descendants().filter_map(|n| n.value().as_text().map(|t|(n,t))) {
+            let hidden=n.0.ancestors().filter_map(ElementRef::wrap).any(|e|e.value().classes().any(|k|k=="d-inline")&&e.value().classes().any(|k|k=="d-sm-none"));
+            if !hidden { parts.push(n.1.to_string()); }
+        }
+        parts.join(" ").split_whitespace().collect::<Vec<_>>().join(" ")
+    }).collect::<Vec<_>>()).filter(|r|r.iter().any(|s|!s.is_empty())).collect()
+}
+pub fn run(probe: &mut Probe, expected: Option<&str>, path: &Path, show: bool) -> Result<()> {
+    let data=snapshot(probe,expected,path,&mut TerminalPrompt)?;
     if show {
-        for (title,rows) in grades { println!("\n{title}"); for row in rows { println!("  {}",row.join(" | ")); } }
-        println!("\nWeekly grade summary:"); for row in summary { println!("{}",row.join(" | ")); }
+        for (title,rows) in data.disciplines { println!("\n{title}"); for row in rows { println!("  {}",row.join(" | ")); } }
+        println!("\nWeekly grade summary:"); for row in data.weekly { println!("{}",row.join(" | ")); }
     }
     Ok(())
 }
@@ -176,3 +196,4 @@ mod tests {
         assert!(student_id(&url("/bars_web/ST_Study/Main/Main?studentID=a&studentID=b")).is_err());
     }
 }
+

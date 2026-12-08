@@ -12,14 +12,17 @@ export struct ControlActivity {
     weight: int,
     mark: int,
     planned: int,
+    actual-text: string,
+    weight-text: string,
 }
-export struct WeeklyRow { name: string, marks: [int] }
+export struct WeeklyRow { name: string, marks: [string] }
 export struct AttendanceRow {
     name: string,
-    classes: int,
-    missed: int,
+    classes: string,
+    missed: string,
+    excused: string,
     percent: string,
-    planned: int,
+    planned: string,
     plan-percent: string,
 }
 export struct ControlRow {
@@ -29,9 +32,16 @@ export struct ControlRow {
     week: int,
     weight: int,
     mark: int,
+    actual-text: string,
+    weight-text: string,
 }
 
 export global BarsData {
+    in property <[string]> week-columns: ["1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16"];
+    in property <int> current-week-column: 13;
+    in property <string> profile: "Группа А-00-26";
+    in property <string> semester: "5 семестр · 3 курс";
+    in property <string> status: "";
     in property <[Discipline]> disciplines: [];
     in property <[ControlActivity]> activities: [];
     in property <[WeeklyRow]> weekly: [];
