@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   check-windows:
-    name: Windows compile check
+    name: Windows compile check (normal and live preview)
     runs-on: windows-latest
     timeout-minutes: 20
     env:
@@ -47,8 +47,13 @@ jobs:
           key: slint-probe-${{ runner.os }}-${{ hashFiles('slint-probe/Cargo.toml') }}-${{ github.sha }}
           restore-keys: |
             slint-probe-${{ runner.os }}-${{ hashFiles('slint-probe/Cargo.toml') }}-
-      - name: Check Rust and compile Slint
+            slint-probe-${{ runner.os }}-
+      - name: Check normal build with stale preview environment
+        env:
+          SLINT_LIVE_PREVIEW: '1'
         run: cargo check --all-targets
+      - name: Check live preview without environment flag
+        run: cargo check --all-targets --features live-preview
       - name: Save cache even if compilation fails
         if: always() && !cancelled() && steps.cargo-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4

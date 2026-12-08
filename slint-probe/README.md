@@ -1,6 +1,6 @@
 # MPEI Lite — Slint visual probe
 
-This is an offline, interactive design experiment, **not the production application**. All academic records, messages, accounts and settings are invented. The Rust and Python service probes are unchanged. No network calls, real credentials, WebView, GPUI or CI.
+This is an offline, interactive design experiment, **not the production application**. All academic records, messages, accounts and settings are invented. The Rust and Python service probes are unchanged. No network calls, real credentials, WebView or GPUI.
 
 The approved sketches and decisions are in [docs/design](../docs/design/README.md).
 
@@ -15,11 +15,10 @@ cargo run --manifest-path slint-probe/Cargo.toml
 For editing the UI while the window stays open:
 
 ```powershell
-$env:SLINT_LIVE_PREVIEW = "1"
-cargo run --manifest-path slint-probe/Cargo.toml --features slint/live-preview
+cargo run --manifest-path slint-probe/Cargo.toml --features live-preview
 ```
 
-Edit and save the relevant file in `slint-probe/ui/`. Rust code and Rust-facing API changes require rebuilding. Close the running probe before switching modes. The first compilation will download and build dependencies.
+The probe feature enables both Slint runtime support and live-preview code generation. No environment variable is needed; normal builds ignore any stale `SLINT_LIVE_PREVIEW` setting. Edit and save the relevant file in `slint-probe/ui/`. Rust code and Rust-facing API changes require rebuilding. Close the running probe before switching modes. The first compilation will download and build dependencies.
 
 Slint 1.19.1 with Winit, FemtoVG and software renderers; Chrono provides real local calendar navigation. No Qt or browser runtime. For graphics troubleshooting try `$env:SLINT_BACKEND = "winit-software"`.
 
@@ -46,4 +45,4 @@ The forecast has small offline Rust tests:
 cargo test --manifest-path slint-probe/Cargo.toml
 ```
 
-UI probe source is for review on Windows. The current editing environment does not have the Rust/Slint compiler, so this iteration still needs a local compile and visual check. Do not integrate the actual service clients until the design is accepted.
+Windows CI checks both normal and live-preview compilation on the test branch. Visual and runtime review is separate. Do not integrate the actual service clients until the design is accepted.
