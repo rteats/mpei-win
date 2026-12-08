@@ -33,7 +33,7 @@ export component ToolButton inherits Rectangle {
     }
     Text {
         visible: root.glyph == "calendar" && !root.icon-number.is-empty;
-        x: (parent.width-self.width)/2; y: (parent.height-16px)/2+7px;
+        x: (parent.width - self.width)/2; y: (parent.height - 16px)/2+7px;
         height: 8px; text: root.icon-number; font-size: 7px; color: root.icon-color;
         font-weight: 600; vertical-alignment: center;
     }
@@ -60,7 +60,7 @@ export component ToolButton inherits Rectangle {
             clicked => { root.activated(); }
         }
     }
-    Tooltip { text: root.hint; }
+    Tooltip { text: @markdown("\{root.hint}"); }
 }
 
 export component GradeChip inherits Rectangle {

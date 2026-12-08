@@ -1,10 +1,10 @@
 import { Theme, DemoSession } from "theme.slint";
 import { ToolButton } from "widgets.slint";
-import { SchedulePage } from "schedule.slint";
+import { SchedulePage, WeekDay } from "schedule.slint";
 import { BarsPage } from "bars.slint";
 import { MailPage } from "mail.slint";
 import { SettingsPage } from "settings.slint";
-export { WeekDay } from "schedule.slint";
+export { WeekDay };
 export { BarsData, Discipline, ControlActivity, WeeklyRow, AttendanceRow, ControlRow } from "bars-data.slint";
 
 export component MainWindow inherits Window {
@@ -32,7 +32,7 @@ export component MainWindow inherits Window {
     Rectangle {
         x:0px;y:0px;width:Theme.rail-width;height:100%;
         background:Theme.canvas;
-        Rectangle{x:parent.width-1px;width:1px;height:100%;background:Theme.border;}
+        Rectangle{x:parent.width - 1px;width:1px;height:100%;background:Theme.border;}
         VerticalLayout{
             padding:6px;spacing:6px;
             ToolButton{width:32px;height:32px;glyph:"schedule";hint:"Расписание";plain:true;active:root.active-page==0;activated=>{root.active-page=0;}}
@@ -43,7 +43,7 @@ export component MainWindow inherits Window {
         }
     }
     Rectangle {
-        x:Theme.rail-width;y:0px;width:parent.width-self.x;height:100%;clip:true;
+        x:Theme.rail-width;y:0px;width:parent.width - self.x;height:100%;clip:true;
         SchedulePage {
             width:100%;height:100%;visible:root.active-page==0;
             week-days:root.week-days;week-label:root.week-label;week-year:root.week-year;week-month:root.week-month;week-day:root.week-day;today-number:root.today-number;alternate-week:root.alternate-week;
@@ -56,10 +56,10 @@ export component MainWindow inherits Window {
         SettingsPage {width:100%;height:100%;visible:root.active-page==3;}
     }
     if !DemoSession.notice.is-empty: Rectangle{
-        x:root.width-self.width-10px;y:root.height-self.height-10px;
-        width:min(350px,root.width-62px);height:52px;border-radius:4px;background:Theme.raised;border-width:1px;border-color:Theme.border;
-        Text{x:10px;width:parent.width-44px;height:100%;text:DemoSession.notice;color:Theme.text;font-size:12px;wrap:word-wrap;vertical-alignment:center;}
-        ToolButton{x:parent.width-33px;glyph:"close";hint:"Закрыть сообщение";plain:true;activated=>{DemoSession.notice="";}}
+        x:root.width - self.width - 10px;y:root.height - self.height - 10px;
+        width:min(350px,root.width - 62px);height:52px;border-radius:4px;background:Theme.raised;border-width:1px;border-color:Theme.border;
+        Text{x:10px;width:parent.width - 44px;height:100%;text:DemoSession.notice;color:Theme.text;font-size:12px;wrap:word-wrap;vertical-alignment:center;}
+        ToolButton{x:parent.width - 33px;glyph:"close";hint:"Закрыть сообщение";plain:true;activated=>{DemoSession.notice="";}}
     }
     Timer {interval:3500ms;running:!DemoSession.notice.is-empty;triggered=>{DemoSession.notice="";}}
 }

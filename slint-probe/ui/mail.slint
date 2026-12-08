@@ -18,12 +18,12 @@ component MessageRow inherits Rectangle {
     background: root.selected ? Theme.selected : hit.has-hover ? Theme.hover : Theme.canvas;
     Rectangle { x: 0px; y: 0px; width: 2px; height: parent.height; background: root.selected ? Theme.blue : transparent; }
     Rectangle { x: 9px; y: 10px; width: 6px; height: 6px; border-radius: 3px; background: root.unread ? Theme.blue : transparent; }
-    Text { x: 22px; y: 6px; width: parent.width-82px; text: root.message.sender; font-size: 12px; color: Theme.text; font-weight: root.unread ? 600 : 400; overflow: elide; }
-    Text { x: parent.width-53px; y: 7px; width: 46px; text: root.message.date; color: Theme.faint; font-size: 10px; horizontal-alignment: right; }
-    Text { x: 22px; y: 23px; width: parent.width-44px; text: root.message.subject; font-size: 12px; font-weight: root.unread?600:400; color: Theme.text; overflow: elide; }
-    Icon { x: parent.width-18px; y: 25px; width: 12px; height: 12px; glyph: "attachment"; visible: root.message.attachment; }
-    Text { x: 22px; y: 41px; width: parent.width-30px; text: root.message.preview; font-size: 11px; color: Theme.muted; overflow: elide; }
-    Rule { y: parent.height-1px; }
+    Text { x: 22px; y: 6px; width: parent.width - 82px; text: root.message.sender; font-size: 12px; color: Theme.text; font-weight: root.unread ? 600 : 400; overflow: elide; }
+    Text { x: parent.width - 53px; y: 7px; width: 46px; text: root.message.date; color: Theme.faint; font-size: 10px; horizontal-alignment: right; }
+    Text { x: 22px; y: 23px; width: parent.width - 44px; text: root.message.subject; font-size: 12px; font-weight: root.unread?600:400; color: Theme.text; overflow: elide; }
+    Icon { x: parent.width - 18px; y: 25px; width: 12px; height: 12px; glyph: "attachment"; visible: root.message.attachment; }
+    Text { x: 22px; y: 41px; width: parent.width - 30px; text: root.message.preview; font-size: 11px; color: Theme.muted; overflow: elide; }
+    Rule { y: parent.height - 1px; }
     accessible-role: button;
     accessible-label: root.message.sender + ": " + root.message.subject;
     accessible-action-default => { root.activated(); }
@@ -88,7 +88,7 @@ export component MailPage inherits Rectangle {
     }
 
     Rectangle {
-        x:Theme.pad;y:Theme.pad;width:root.width-2*Theme.pad;height:root.height-2*Theme.pad;
+        x:Theme.pad;y:Theme.pad;width:root.width - 2*Theme.pad;height:root.height - 2*Theme.pad;
         toolbar := HorizontalLayout {
             x:0px;y:0px;width:parent.width;height:28px;spacing:4px;
             Heading{text:"Почта";}
@@ -103,9 +103,9 @@ export component MailPage inherits Rectangle {
             placeholder-text:"Поиск по текущей папке";
         }
         content := Rectangle {
-            x:0px;y:root.searching?70px:36px;width:parent.width;height:max(1px,parent.height-self.y);
+            x:0px;y:root.searching?70px:36px;width:parent.width;height:max(1px,parent.height - self.y);
             property <length> folders-width:root.three-pane?142px:0px;
-            property <length> list-width:root.split?min(260px,max(195px,(self.width-self.folders-width)*0.38)):self.width;
+            property <length> list-width:root.split?min(260px,max(195px,(self.width - self.folders-width)*0.38)):self.width;
             property <length> reader-x:root.split?self.folders-width+self.list-width+2px:0px;
             folder-pane := Rectangle {
                 x:0px;y:0px;width:content.folders-width;height:100%;visible:root.three-pane;
@@ -124,7 +124,7 @@ export component MailPage inherits Rectangle {
                 visible:root.split||!root.reader-open;
                 border-width:1px;border-color:Theme.border;
                 HorizontalLayout {
-                    x:6px;y:3px;width:parent.width-12px;height:28px;spacing:3px;
+                    x:6px;y:3px;width:parent.width - 12px;height:28px;spacing:3px;
                     ToolButton {
                         label:root.folders[root.folder].name;glyph:root.three-pane?"":"down";hint:"Выбрать папку";plain:true;
                         activated=>{if (!root.three-pane){root.folder-popup=!root.folder-popup;}}
@@ -134,12 +134,12 @@ export component MailPage inherits Rectangle {
                 }
                 Rule{y:34px;}
                 ScrollView {
-                    x:1px;y:35px;width:parent.width-2px;height:max(1px,parent.height-36px);
+                    x:1px;y:35px;width:parent.width - 2px;height:max(1px,parent.height - 36px);
                     VerticalLayout {
                         spacing:0px;
                         if root.folder==1: Rectangle {
                             height:54px;background:touch.has-hover?Theme.hover:Theme.canvas;
-                            Text{x:9px;y:8px;width:parent.width-18px;text:root.draft-subject.is-empty?"Новое письмо":root.draft-subject;color:Theme.text;overflow:elide;font-size:12px;}
+                            Text{x:9px;y:8px;width:parent.width - 18px;text:root.draft-subject.is-empty?"Новое письмо":root.draft-subject;color:Theme.text;overflow:elide;font-size:12px;}
                             Text{x:9px;y:29px;text:"Открыть черновик";color:Theme.muted;font-size:11px;}
                             touch:=TouchArea{mouse-cursor:pointer;clicked=>{root.new-message();}}
                         }
@@ -155,14 +155,14 @@ export component MailPage inherits Rectangle {
                 }
             }
             reader-pane := Rectangle {
-                x:content.reader-x;y:0px;width:max(1px,content.width-self.x);height:100%;
+                x:content.reader-x;y:0px;width:max(1px,content.width - self.x);height:100%;
                 visible:root.split||root.reader-open;
                 border-width:1px;border-color:Theme.border;
                 if root.selected<0&&!root.composing: Text {text:"Выберите письмо";color:Theme.muted;font-size:13px;horizontal-alignment:center;vertical-alignment:center;}
                 reader := Rectangle {
                     width:100%;height:100%;visible:!root.composing&&root.selected>=0;
                     HorizontalLayout {
-                        x:7px;y:4px;width:parent.width-14px;height:28px;spacing:4px;
+                        x:7px;y:4px;width:parent.width - 14px;height:28px;spacing:4px;
                         if !root.split: ToolButton{glyph:"prev";hint:"Назад к списку";plain:true;activated=>{root.reader-open=false;}}
                         ToolButton{glyph:"reply";hint:"Ответить";plain:true;activated=>{root.reply-message(false);}}
                         ToolButton{glyph:"forward";hint:"Переслать";plain:true;activated=>{root.reply-message(true);}}
@@ -170,7 +170,7 @@ export component MailPage inherits Rectangle {
                     }
                     Rule{y:36px;}
                     ScrollView {
-                        x:0px;y:37px;width:100%;height:max(1px,parent.height-38px);
+                        x:0px;y:37px;width:100%;height:max(1px,parent.height - 38px);
                         VerticalLayout {
                             padding:12px;spacing:8px;
                             Text{text:root.current.subject;font-size:16px;font-weight:600;color:Theme.text;wrap:word-wrap;}
@@ -181,9 +181,9 @@ export component MailPage inherits Rectangle {
                             if root.current.attachment: Rectangle {
                                 height:50px;border-radius:4px;background:Theme.surface;border-color:Theme.border;border-width:1px;
                                 Icon{x:9px;width:16px;height:16px;glyph:"attachment";}
-                                Text{x:34px;y:7px;width:parent.width-70px;text:"Задание.pdf";color:Theme.text;font-size:12px;overflow:elide;}
+                                Text{x:34px;y:7px;width:parent.width - 70px;text:"Задание.pdf";color:Theme.text;font-size:12px;overflow:elide;}
                                 Text{x:34px;y:26px;text:"PDF · 248 КБ · демо";color:Theme.muted;font-size:11px;}
-                                ToolButton{x:parent.width-35px;glyph:"download";hint:"Демо: файл не загружается";plain:true;activated=>{DemoSession.notice="Вложение демонстрационное";}}
+                                ToolButton{x:parent.width - 35px;glyph:"download";hint:"Демо: файл не загружается";plain:true;activated=>{DemoSession.notice="Вложение демонстрационное";}}
                             }
                             Rectangle{vertical-stretch:1;}
                         }

@@ -15,10 +15,10 @@ component SettingRow inherits Rectangle {
     height:36px;
     background:hit.has-hover?Theme.hover:Theme.canvas;
     Icon{x:4px;glyph:root.glyph;width:16px;height:16px;}
-    Text{x:28px;width:parent.width-60px;text:root.label;color:Theme.text;font-size:13px;overflow:elide;}
-    Icon{x:parent.width-20px;glyph:"next";width:13px;height:13px;}
+    Text{x:28px;width:parent.width - 60px;text:root.label;color:Theme.text;font-size:13px;overflow:elide;}
+    Icon{x:parent.width - 20px;glyph:"next";width:13px;height:13px;}
     hit:=TouchArea{mouse-cursor:pointer;clicked=>{root.activated();}}
-    Tooltip{text:root.hint.is-empty?root.label:root.hint;}
+    Tooltip{text:@markdown("\{root.hint.is-empty?root.label:root.hint}");}
 }
 
 export component SettingsPage inherits Rectangle {
@@ -28,10 +28,10 @@ export component SettingsPage inherits Rectangle {
     property <bool> confirming-bars:false;
     property <bool> confirming-mail:false;
     view := Rectangle {
-        x:Theme.pad;y:Theme.pad;width:root.width-2*Theme.pad;height:root.height-2*Theme.pad;
+        x:Theme.pad;y:Theme.pad;width:root.width - 2*Theme.pad;height:root.height - 2*Theme.pad;
         Heading{x:0px;y:0px;height:28px;text:"Настройки";}
         ScrollView{
-            x:0px;y:36px;width:100%;height:max(1px,parent.height-36px);
+            x:0px;y:36px;width:100%;height:max(1px,parent.height - 36px);
             VerticalLayout{
                 padding-right:8px;spacing:8px;
                 SettingTitle{text:"Внешний вид";}
@@ -39,7 +39,7 @@ export component SettingsPage inherits Rectangle {
                     height:root.stacked?64px:34px;
                     Text{x:4px;y:root.stacked?2px:9px;text:"Тема";font-size:13px;color:Theme.text;}
                     HorizontalLayout{
-                        x:root.stacked?4px:max(4px,parent.width-232px);y:root.stacked?28px:0px;width:min(228px,parent.width-8px);height:28px;spacing:3px;
+                        x:root.stacked?4px:max(4px,parent.width - 232px);y:root.stacked?28px:0px;width:min(228px,parent.width - 8px);height:28px;spacing:3px;
                         ToolButton{label:"Системная";active:Theme.mode==0;activated=>{Theme.set-mode(0);}}
                         ToolButton{label:"Светлая";active:Theme.mode==1;activated=>{Theme.set-mode(1);}}
                         ToolButton{label:"Тёмная";active:Theme.mode==2;activated=>{Theme.set-mode(2);}}
@@ -52,7 +52,7 @@ export component SettingsPage inherits Rectangle {
                     Icon{x:4px;glyph:"grades";width:18px;height:18px;}
                     Text{x:32px;y:4px;text:"БАРС";color:Theme.text;font-size:13px;}
                     Text{x:32px;y:23px;text:DemoSession.bars-connected?"Подключён · демо":"Не подключён";font-size:11px;color:Theme.muted;}
-                    ToolButton{x:parent.width-self.width-4px;label:DemoSession.bars-connected?"Отключить":"Подключить";activated=>{if(DemoSession.bars-connected){root.confirming-bars=true;}else{DemoSession.bars-connected=true;}}}
+                    ToolButton{x:parent.width - self.width - 4px;label:DemoSession.bars-connected?"Отключить":"Подключить";activated=>{if(DemoSession.bars-connected){root.confirming-bars=true;}else{DemoSession.bars-connected=true;}}}
                 }
                 Rule{}
                 Rectangle{
@@ -60,7 +60,7 @@ export component SettingsPage inherits Rectangle {
                     Icon{x:4px;glyph:"mail";width:18px;height:18px;}
                     Text{x:32px;y:4px;text:"Почта";color:Theme.text;font-size:13px;}
                     Text{x:32px;y:23px;text:DemoSession.mail-connected?"Подключена · демо":"Не подключена";font-size:11px;color:Theme.muted;}
-                    ToolButton{x:parent.width-self.width-4px;label:DemoSession.mail-connected?"Отключить":"Подключить";activated=>{if(DemoSession.mail-connected){root.confirming-mail=true;}else{DemoSession.mail-connected=true;}}}
+                    ToolButton{x:parent.width - self.width - 4px;label:DemoSession.mail-connected?"Отключить":"Подключить";activated=>{if(DemoSession.mail-connected){root.confirming-mail=true;}else{DemoSession.mail-connected=true;}}}
                 }
                 Rule{}
                 SettingTitle{text:"Почта и уведомления";}
@@ -87,7 +87,7 @@ export component SettingsPage inherits Rectangle {
         width:100%;height:100%;background:#00000066;
         TouchArea{clicked=>{root.info-page=0;root.confirming-bars=false;root.confirming-mail=false;}}
         Rectangle{
-            width:min(340px,root.width-20px);height:180px;
+            width:min(340px,root.width - 20px);height:180px;
             background:Theme.raised;border-color:Theme.border;border-width:1px;border-radius:6px;
             TouchArea{}
             VerticalLayout{

@@ -86,7 +86,7 @@ component LessonCell inherits Rectangle {
             }
             hit := TouchArea { mouse-cursor: pointer; clicked => { root.activated(); } }
         }
-        Tooltip { text: root.lesson.subject + " · " + root.lesson.kind + " · " + root.lesson.room; }
+        Tooltip { text: @markdown("\{root.lesson.subject} · \{root.lesson.kind} · \{root.lesson.room}"); }
     }
 }
 
@@ -218,7 +218,7 @@ export component SchedulePage inherits Rectangle {
     date-picker := DatePickerPopup {
         title: "Выберите дату";
         date: {year:root.week-year,month:root.week-month,day:root.week-day};
-        x: (root.width-self.width)/2; y: (root.height-self.height)/2;
+        x: (root.width - self.width)/2; y: (root.height - self.height)/2;
         close-policy: no-auto-close;
         accepted(date) => { root.choose-date(date.year,date.month,date.day); date-picker.close(); root.detail-open = false; }
         canceled => { date-picker.close(); }
@@ -291,8 +291,8 @@ export component SchedulePage inherits Rectangle {
                         selected:root.detail-open && root.detail-row == r && root.detail-col == c;
                         activated => {
                             root.detail-row=r; root.detail-col=c;
-                            root.detail-x=self.absolute-position.x-root.absolute-position.x;
-                            root.detail-y=self.absolute-position.y-root.absolute-position.y+self.height;
+                            root.detail-x=self.absolute-position.x - root.absolute-position.x;
+                            root.detail-y=self.absolute-position.y - root.absolute-position.y+self.height;
                             root.detail-open=true; root.picker-mode=0;
                         }
                     }
@@ -307,9 +307,9 @@ export component SchedulePage inherits Rectangle {
         capture-key-pressed(ev) => { if (ev.text==Key.Escape) { root.detail-open=false; return accept; } return reject; }
         TouchArea { clicked => { root.detail-open=false; } }
         Rectangle {
-            x:root.narrow-detail ? 0px : max(8px,min(root.detail-x,root.width-self.width-8px));
-            y:root.narrow-detail ? 0px : max(8px,min(root.detail-y,root.height-self.height-8px));
-            width:root.narrow-detail ? root.width : min(330px,root.width-16px);
+            x:root.narrow-detail ? 0px : max(8px,min(root.detail-x,root.width - self.width - 8px));
+            y:root.narrow-detail ? 0px : max(8px,min(root.detail-y,root.height - self.height - 8px));
+            width:root.narrow-detail ? root.width : min(330px,root.width - 16px);
             height:root.narrow-detail ? root.height : 200px;
             background:Theme.raised; border-color:Theme.border; border-width:1px; border-radius:root.narrow-detail ? 0px : 6px;
             TouchArea {}
@@ -337,10 +337,10 @@ export component SchedulePage inherits Rectangle {
         capture-key-pressed(ev) => { if (ev.text==Key.Escape) { root.picker-mode=0; return accept; } return reject; }
         TouchArea { clicked => { root.picker-mode=0; } }
         Rectangle {
-            x:max(8px,min(105px,root.width-self.width-8px));
-            y: min(toolbar.height + 15px, max(5px,root.height-self.height-5px));
-            width:min(350px,root.width-16px);
-            height:min(300px,root.height-12px);
+            x:max(8px,min(105px,root.width - self.width - 8px));
+            y: min(toolbar.height + 15px, max(5px,root.height - self.height - 5px));
+            width:min(350px,root.width - 16px);
+            height:min(300px,root.height - 12px);
             background:Theme.raised; border-radius:6px; border-width:1px; border-color:Theme.border;
             TouchArea {}
             VerticalLayout {
