@@ -1,5 +1,72 @@
+use chrono::{Datelike, Days, Local, NaiveDate};
+use slint::{ComponentHandle, ModelRc, VecModel};
+
 slint::include_modules!();
 
+const WEEKDAYS: [&str; 6] = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
+
+fn set_week(ui: &MainWindow, date: NaiveDate) {
+    let monday = date
+        .checked_sub_days(Days::new(u64::from(date.weekday().num_days_from_monday())))
+        .unwrap_or(date);
+    let today = Local::now().date_naive();
+    let saturday = monday.checked_add_days(Days::new(5)).unwrap_or(monday);
+    let days = WEEKDAYS
+        .iter()
+        .enumerate()
+        .map(|(index, name)| {
+            let day = monday.checked_add_days(Days::new(index as u64)).unwrap_or(monday);
+            WeekDay {
+                label: format!("{} {}", name, day.format("%d.%m")).into(),
+                today: day == today,
+            }
+        })
+        .collect::<Vec<_>>();
+
+    ui.set_week_days(ModelRc::new(VecModel::from(days)));
+    ui.set_week_label(format!("{} — {}", monday.format("%d.%m.%Y"), saturday.format("%d.%m.%Y")).into());
+    ui.set_week_year(monday.year());
+    ui.set_week_month(monday.month() as i32);
+    ui.set_week_day(monday.day() as i32);
+    ui.set_alternate_week(monday.iso_week().week() % 2 == 0);
+}
+
 fn main() -> Result<(), slint::PlatformError> {
-    MainWindow::new()?.run()
+    let ui = MainWindow::new()?;
+    set_week(&ui, Local::now().date_naive());
+
+    let weak = ui.as_weak();
+    ui.on_shift_week(move |direction| {
+        if let Some(ui) = weak.upgrade() {
+            if let Some(monday) = NaiveDate::from_ymd_opt(
+                ui.get_week_year(), ui.get_week_month() as u32, ui.get_week_day() as u32,
+            ) {
+                let next = if direction < 0 {
+                    monday.checked_sub_days(Days::new(7))
+                } else {
+                    monday.checked_add_days(Days::new(7))
+                };
+                if let Some(next) = next {
+                    set_week(&ui, next);
+                }
+            }
+        }
+    });
+    let weak = ui.as_weak();
+    ui.on_jump_today(move || {
+        if let Some(ui) = weak.upgrade() {
+            set_week(&ui, Local::now().date_naive());
+        }
+    });
+    let weak = ui.as_weak();
+    ui.on_choose_date(move |year, month, day| {
+        if let (Some(ui), Some(date)) = (
+            weak.upgrade(),
+            NaiveDate::from_ymd_opt(year, month as u32, day as u32),
+        ) {
+            set_week(&ui, date);
+        }
+    });
+
+    ui.run()
 }
