@@ -58,9 +58,15 @@ export component SettingsPage inherits Rectangle {
                     VerticalLayout{
                         spacing:2px;alignment:center;horizontal-stretch:1;
                         Text{text:"БАРС";color:Theme.text;font-size:13px;overflow:elide;}
-                        Text{text:AccountData.live?(AccountData.bars-busy?"Загрузка…":DemoSession.bars-connected?"Подключён":"Не подключён"):(DemoSession.bars-connected?"Подключён · демо":"Не подключён");font-size:11px;color:Theme.muted;overflow:elide;}
+                        Text{text:AccountData.live?(AccountData.bars-busy?"Загрузка…":AccountData.bars-cached?"Кэш":DemoSession.bars-connected?"Подключён":"Не подключён"):(DemoSession.bars-connected?"Подключён · демо":"Не подключён");font-size:11px;color:Theme.muted;overflow:elide;}
                     }
                     ToolButton{label:DemoSession.bars-connected?"Отключить":"Подключить";enabled:!AccountData.bars-busy;activated=>{if(DemoSession.bars-connected){root.confirming-bars=true;}else if(AccountData.live){AccountData.connect(1);}else{DemoSession.bars-connected=true;}}}
+                }
+                if AccountData.live && (DemoSession.bars-connected || AccountData.bars-remembered): HorizontalLayout{
+                    height:30px;spacing:5px;
+                    Text{text:AccountData.bars-remembered?"Пароль сохранён":"Пароль не сохранён";font-size:11px;color:Theme.muted;vertical-alignment:center;horizontal-stretch:1;overflow:elide;}
+                    if AccountData.bars-needs-auth: ToolButton{label:"Войти снова";enabled:!AccountData.bars-busy;activated=>{AccountData.refresh(1);}}
+                    ToolButton{label:AccountData.bars-remembered?"Забыть":"Сохранить";enabled:!AccountData.bars-busy;activated=>{if(AccountData.bars-remembered){AccountData.forget(1);}else{AccountData.connect(1);}}}
                 }
                 Rule{}
                 HorizontalLayout{
@@ -69,9 +75,15 @@ export component SettingsPage inherits Rectangle {
                     VerticalLayout{
                         spacing:2px;alignment:center;horizontal-stretch:1;
                         Text{text:"Почта";color:Theme.text;font-size:13px;overflow:elide;}
-                        Text{text:AccountData.live?(AccountData.mail-busy?"Загрузка…":DemoSession.mail-connected?"Подключена":"Не подключена"):(DemoSession.mail-connected?"Подключена · демо":"Не подключена");font-size:11px;color:Theme.muted;overflow:elide;}
+                        Text{text:AccountData.live?(AccountData.mail-busy?"Загрузка…":AccountData.mail-cached?"Кэш":DemoSession.mail-connected?"Подключена":"Не подключена"):(DemoSession.mail-connected?"Подключена · демо":"Не подключена");font-size:11px;color:Theme.muted;overflow:elide;}
                     }
                     ToolButton{label:DemoSession.mail-connected?"Отключить":"Подключить";enabled:!AccountData.mail-busy;activated=>{if(DemoSession.mail-connected){root.confirming-mail=true;}else if(AccountData.live){AccountData.connect(2);}else{DemoSession.mail-connected=true;}}}
+                }
+                if AccountData.live && (DemoSession.mail-connected || AccountData.mail-remembered): HorizontalLayout{
+                    height:30px;spacing:5px;
+                    Text{text:AccountData.mail-remembered?"Пароль сохранён":"Пароль не сохранён";font-size:11px;color:Theme.muted;vertical-alignment:center;horizontal-stretch:1;overflow:elide;}
+                    if AccountData.mail-needs-auth: ToolButton{label:"Войти снова";enabled:!AccountData.mail-busy;activated=>{AccountData.refresh(2);}}
+                    ToolButton{label:AccountData.mail-remembered?"Забыть":"Сохранить";enabled:!AccountData.mail-busy;activated=>{if(AccountData.mail-remembered){AccountData.forget(2);}else{AccountData.connect(2);}}}
                 }
                 Rule{}
                 SettingTitle{text:"Почта и уведомления";}
@@ -110,7 +122,7 @@ export component SettingsPage inherits Rectangle {
                     Heading{text:root.confirming-bars?"Отключить БАРС?":root.confirming-mail?"Отключить почту?":root.info-page==1?"Обновления":root.info-page==2?"Диагностика":"MPEI Lite";horizontal-stretch:1;}
                     ToolButton{glyph:"close";plain:true;hint:"Закрыть";activated=>{root.info-page=0;root.confirming-bars=false;root.confirming-mail=false;}}
                 }
-                Text{text:root.confirming-bars||root.confirming-mail?(AccountData.live?"Локальная сессия будет удалена. Это не выход на сервере.":"Только демонстрационная учётная запись. Реальные сессии и файлы не изменяются."):root.info-page==1?"Проверка обновлений не выполняется в UI-пробе.":root.info-page==2? (AccountData.live?"Slint · Rust · HTTPS\nРасписание, БАРС и почта\nСессии защищены Windows DPAPI.":"Slint · Rust\nМакетные данные · без сетевых запросов\nНастройки хранятся в памяти."):(AccountData.live?"MPEI Lite · тест реальных данных\nКомпактный адаптивный интерфейс Slint.":"MPEI Lite · UI probe\nКомпактный адаптивный интерфейс Slint.\nНе подключён к реальным сервисам.");color:Theme.muted;font-size:12px;wrap:word-wrap;}
+                Text{text:root.confirming-bars||root.confirming-mail?(AccountData.live?"Локальная сессия, пароль и кэш будут удалены. Это не выход на сервере.":"Только демонстрационная учётная запись. Реальные сессии и файлы не изменяются."):root.info-page==1?"Проверка обновлений не выполняется в UI-пробе.":root.info-page==2? (AccountData.live?"Slint · Rust · HTTPS\nРасписание, БАРС и почта\nСессии защищены Windows DPAPI.":"Slint · Rust\nМакетные данные · без сетевых запросов\nНастройки хранятся в памяти."):(AccountData.live?"MPEI Lite · тест реальных данных\nКомпактный адаптивный интерфейс Slint.":"MPEI Lite · UI probe\nКомпактный адаптивный интерфейс Slint.\nНе подключён к реальным сервисам.");color:Theme.muted;font-size:12px;wrap:word-wrap;}
                 Rectangle{vertical-stretch:1;}
                 if root.confirming-bars||root.confirming-mail: HorizontalLayout{
                     alignment:end;spacing:4px;

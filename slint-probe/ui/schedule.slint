@@ -401,7 +401,7 @@ export component SchedulePage inherits Rectangle {
                 }
                 if ScheduleData.live && root.live-details.length>1: HorizontalLayout {
                     height:28px; spacing:5px; cross-axis-alignment:center;
-                    ToolButton { glyph:"prev"; hint:"Предыдущее занятие"; plain:true; enabled:root.live-detail-index>0; activated=>{root.live-detail-index-=1;} }
+                    ToolButton { glyph:"prev"; hint:"Предыдущее занятие"; plain:true; enabled:root.live-detail-index>0; activated=>{root.live-detail-index -= 1;} }
                     Text { text:"\{root.live-detail-index+1} / \{root.live-details.length} · занятия в этой паре"; color:Theme.muted; font-size:11px; vertical-alignment:center; horizontal-stretch:1; }
                     ToolButton { glyph:"next"; hint:"Следующее занятие"; plain:true; enabled:root.live-detail-index+1<root.live-details.length; activated=>{root.live-detail-index+=1;} }
                 }

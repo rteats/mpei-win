@@ -1,12 +1,12 @@
 use crate::{AccountData,DemoSession,MainWindow,MailData};
-use mpei_rust_probe::{AuthPrompt,Service,Result,authenticated as backend};
+use mpei_rust_probe::{AuthPrompt,Service,Result,authenticated as backend, protected_store as store};
 use slint::{ComponentHandle,ModelRc,VecModel};
 use std::{
     cell::RefCell,rc::Rc,
     sync::mpsc::{self,Receiver,Sender},
     time::Duration,
 };
-type Reply = Option<(String,String)>;
+type Reply = Option<(String,String,bool)>;
 type AuthChannel = Rc<RefCell<Option<Sender<Reply>>>>;
 #[derive(Default)]
 struct MailState {
@@ -15,16 +15,21 @@ struct MailState {
 }
 type MailStateRef=Rc<RefCell<MailState>>;
 
-struct GuiPrompt { weak:slint::Weak<MainWindow>, rx:Receiver<Reply> }
+struct GuiPrompt { weak:slint::Weak<MainWindow>, rx:Receiver<Reply>, use_saved:bool, candidate:Option<(String,String,bool)> }
 impl GuiPrompt {
-    fn request(&self,stage:i32)->Result<(String,String)> {
+    fn request(&self,stage:i32)->Result<(String,String,bool)> {
         self.weak.upgrade_in_event_loop(move |ui|ui.global::<AccountData>().set_auth_stage(stage))
             .map_err(|_|"Sign-in cancelled.")?;
         self.rx.recv_timeout(Duration::from_secs(600)).ok().flatten().ok_or("Sign-in cancelled.".into())
     }
 }
 impl AuthPrompt for GuiPrompt {
-    fn credentials(&mut self,_:Service)->Result<(String,String)> {let (account,password)=self.request(2)?;Ok((account.trim().to_owned(),password))}
+    fn credentials(&mut self,s:Service)->Result<(String,String)> {
+        if self.use_saved{if let Some(c)=store::credentials(s){return Ok(c);}}
+        let (account,password,remember)=self.request(2)?;
+        let account=account.trim().to_owned();
+        self.candidate=Some((account.clone(),password.clone(),remember));Ok((account,password))
+    }
     fn confirm_max(&mut self)->Result<bool>{Ok(self.request(3)?.0=="yes")}
     fn max_code(&mut self)->Result<String>{Ok(self.request(4)?.0)}
 }
@@ -45,10 +50,14 @@ fn connected(ui:&MainWindow,s:Service)->bool{
 fn set_connected(ui:&MainWindow,s:Service,v:bool){
     let g=ui.global::<DemoSession>();match s{Service::Bars=>g.set_bars_connected(v),Service::Mail=>g.set_mail_connected(v)}
 }
+fn needs_auth(ui:&MainWindow,s:Service)->bool{let g=ui.global::<AccountData>();match s{Service::Bars=>g.get_bars_needs_auth(),Service::Mail=>g.get_mail_needs_auth()}}
+fn set_needs_auth(ui:&MainWindow,s:Service,v:bool){let g=ui.global::<AccountData>();match s{Service::Bars=>g.set_bars_needs_auth(v),Service::Mail=>g.set_mail_needs_auth(v)}}
+fn set_cached(ui:&MainWindow,s:Service,v:bool){let g=ui.global::<AccountData>();match s{Service::Bars=>g.set_bars_cached(v),Service::Mail=>g.set_mail_cached(v)}}
+fn update_remembered(ui:&MainWindow,s:Service){let g=ui.global::<AccountData>();let v=store::has_credentials(s);match s{Service::Bars=>g.set_bars_remembered(v),Service::Mail=>g.set_mail_remembered(v)}}
 fn notice(ui:&MainWindow,v:String){ui.global::<DemoSession>().set_notice(v.into());}
 fn readable_error(err:&str)->String{if err.contains("cancelled"){"Вход отменён".into()}else if expired(err){"Сессия истекла. Подключитесь снова.".into()}else{format!("Ошибка: {err}")}}
 fn expired(err:&str)->bool{
-    ["HTTP 401","HTTP 403","HTTP 440","Session expired","Saved cookies expired","Sign-in not accepted","another mailbox","Unexpected authenticated route","identity mismatch","Study route or student identity mismatch"].iter().any(|e|err.contains(e))
+    ["HTTP 401","HTTP 403","HTTP 440","Session expired","Saved cookies expired","No saved Rust session","Valid ses_bars cookie missing","Sign-in not accepted","another mailbox","Unexpected authenticated route","identity mismatch","Study route or student identity mismatch"].iter().any(|e|err.contains(e))
 }
 fn format_date(s:&str)->String{
     if let Ok(date)=chrono::DateTime::parse_from_rfc3339(s){
@@ -84,43 +93,45 @@ fn clear_mail(ui:&MainWindow,state:&MailStateRef){
 }
 enum Data{Bars(backend::BarsSnapshot),Mail(backend::Mailbox)}
 fn apply_data(ui:&MainWindow,s:Service,result:Result<Data>,mail:&MailStateRef){
-    set_busy(ui,s,false);
+    set_busy(ui,s,false);update_remembered(ui,s);
     match result{
         Ok(Data::Bars(snapshot))=>{
-            crate::bars_live::apply(ui,snapshot);set_connected(ui,s,true);set_status(ui,s,"Подключён · HTTP".into());
+            crate::bars_live::apply(ui,snapshot);set_connected(ui,s,true);set_cached(ui,s,false);set_needs_auth(ui,s,false);set_status(ui,s,"Подключён · HTTP".into());
         }
         Ok(Data::Mail(data))=>{
             let mut state=mail.borrow_mut();*state=MailState{identity:data.identity,folders:data.folders,messages:data.messages,folder:0,total:data.total};
-            render_mail(ui,&state,true);set_connected(ui,s,true);set_status(ui,s,"Подключена · HTTP".into());
+            render_mail(ui,&state,true);set_connected(ui,s,true);set_cached(ui,s,false);set_needs_auth(ui,s,false);set_status(ui,s,"Подключена · HTTP".into());
         }
         Err(error)=>{
             let text=readable_error(&error);
             set_status(ui,s,text.clone());
-            if !connected(ui,s)||expired(&error){
-                set_connected(ui,s,false);
-                match s{Service::Bars=>crate::bars_live::clear(ui),Service::Mail=>clear_mail(ui,mail)}
-            }
+            if expired(&error)||!backend::saved(s){set_needs_auth(ui,s,true);}
+            if connected(ui,s){set_cached(ui,s,true);}
+
             notice(ui,text);
         }
     }
 }
 // Rust callbacks run only on the GUI thread. Background requests return owned
 // plain data through a private callback mailbox, never sharing Slint models.
-enum Completed{Account(Service,Result<Data>,bool),Page(Result<(Vec<backend::Message>,u64)>,usize,bool),Detail(Result<backend::Detail>)}
-fn start_account(ui:&MainWindow,s:Service,login:bool,auth:&AuthChannel,tx:&Sender<Completed>){
+enum Completed{Account(Service,Result<Data>,bool,Option<String>),Page(Result<(Vec<backend::Message>,u64)>,usize,bool),Detail(Result<backend::Detail>,bool)}
+fn start_account(ui:&MainWindow,s:Service,login:bool,use_saved:bool,auth:&AuthChannel,tx:&Sender<Completed>){
     let g=ui.global::<AccountData>();
     if busy(ui,s)||login&&g.get_auth_stage()!=0{return;}
     set_busy(ui,s,true);set_status(ui,s,"Соединение…".into());
     let mut prompt=if login{
         let (sender,receiver)=mpsc::channel();*auth.borrow_mut()=Some(sender);
         g.set_auth_service(if s==Service::Bars{1}else{2});g.set_auth_stage(1);
-        Some(GuiPrompt{weak:ui.as_weak(),rx:receiver})
+        Some(GuiPrompt{weak:ui.as_weak(),rx:receiver,use_saved,candidate:None})
     }else{None};
     let tx=tx.clone();
     std::thread::spawn(move||{
-        let prompt=prompt.as_mut().map(|p|p as &mut dyn AuthPrompt);
-        let result=match s{Service::Bars=>backend::grades(prompt).map(Data::Bars),Service::Mail=>backend::mailbox(prompt).map(Data::Mail)};
-        let _=tx.send(Completed::Account(s,result,login));
+        let result=match s{Service::Bars=>backend::grades(prompt.as_mut().map(|p|p as &mut dyn AuthPrompt)).map(Data::Bars),Service::Mail=>backend::mailbox(prompt.as_mut().map(|p|p as &mut dyn AuthPrompt)).map(Data::Mail)};
+        let warning=if result.is_ok(){prompt.and_then(|p|p.candidate).and_then(|(name,password,remember)|{
+            let result=if remember{store::save_credentials(s,&name,&password)}else{store::forget_credentials(s)};
+            result.err().map(|_|"Не удалось изменить сохранённый пароль.".to_owned())
+        })}else{None};
+        let _=tx.send(Completed::Account(s,result,login,warning));
     });
 }
 fn page(ui:&MainWindow,s:&MailStateRef,folder:usize,append:bool,tx:&Sender<Completed>){
@@ -128,11 +139,17 @@ fn page(ui:&MainWindow,s:&MailStateRef,folder:usize,append:bool,tx:&Sender<Compl
     let state=s.borrow();
     let Some(target)=state.folders.get(folder).cloned()else{return;};
     let account=state.identity.clone();let offset=if append{state.messages.len() as u64}else{0};
-    drop(state);set_busy(ui,Service::Mail,true);
-    let g=ui.global::<MailData>();g.set_status("Загрузка…".into());g.set_more(false);
+    drop(state);
+    let g=ui.global::<MailData>();
     if !append{
-        let mut state=s.borrow_mut();state.folder=folder;state.messages.clear();state.total=0;render_mail(ui,&state,true);g.set_status("Загрузка…".into());
-    }
+        let mut state=s.borrow_mut();state.folder=folder;
+        let cached=store::cached_folder(&account,&target);
+        let present=cached.is_some();let (rows,total)=cached.unwrap_or_default();
+        state.messages=rows;state.total=total;render_mail(ui,&state,true);
+        if needs_auth(ui,Service::Mail){g.set_status(if present{"Кэш · войдите снова"}else{"Нет сохранённых писем в папке"}.into());g.set_more(false);return;}
+        g.set_status(if present{"Кэш · обновление…"}else{"Загрузка…"}.into());
+    }else if needs_auth(ui,Service::Mail){return;}
+    set_busy(ui,Service::Mail,true);g.set_more(false);
     let tx=tx.clone();
     std::thread::spawn(move||{let _=tx.send(Completed::Page(backend::folder_page(&account,&target,offset),folder,append));});
 }
@@ -141,10 +158,13 @@ fn detail(ui:&MainWindow,state:&MailStateRef,id:&str,tx:&Sender<Completed>){
     let state=state.borrow();
     let Some(msg)=state.messages.iter().find(|m|m.id==id).cloned()else{return;};
     let account=state.identity.clone();drop(state);
+    let g=ui.global::<MailData>();let cache=store::cached_detail(&account,&msg);let has_cache=cache.is_some();
+    if let Some(d)=cache{g.set_reader_body(d.body.into());g.set_reader_address(d.address.into());}
+    else{g.set_reader_body(if needs_auth(ui,Service::Mail){"Письмо не сохранено в кэше"}else{"Загрузка письма…"}.into());g.set_reader_address(msg.address.clone().into());}
+    if needs_auth(ui,Service::Mail){return;}
     set_busy(ui,Service::Mail,true);
-    let g=ui.global::<MailData>();g.set_reader_body("Загрузка письма…".into());g.set_reader_address(msg.address.clone().into());
     let tx=tx.clone();
-    std::thread::spawn(move||{let _=tx.send(Completed::Detail(backend::message_detail(&account,&msg)));});
+    std::thread::spawn(move||{let _=tx.send(Completed::Detail(backend::message_detail(&account,&msg),has_cache));});
 }
 fn service(i:i32)->Option<Service>{match i{1=>Some(Service::Bars),2=>Some(Service::Mail),_=>None}}
 
@@ -156,25 +176,30 @@ pub fn init(ui:&MainWindow)->slint::Timer{
     let auth:AuthChannel=Rc::new(RefCell::new(None));
     let (tx,rx)=mpsc::channel::<Completed>();
     let (weak,auth_ref,tx2)=(ui.as_weak(),auth.clone(),tx.clone());
-    g.on_connect(move|i|{if let(Some(ui),Some(s))=(weak.upgrade(),service(i)){start_account(&ui,s,true,&auth_ref,&tx2);}});
+    g.on_connect(move|i|{if let(Some(ui),Some(s))=(weak.upgrade(),service(i)){start_account(&ui,s,true,false,&auth_ref,&tx2);}});
     let (weak,auth_ref,tx2,mail_ref)=(ui.as_weak(),auth.clone(),tx.clone(),mail.clone());
     g.on_refresh(move|i|{if let(Some(ui),Some(s))=(weak.upgrade(),service(i)){
-        if s==Service::Mail&&connected(&ui,s){let folder=mail_ref.borrow().folder;page(&ui,&mail_ref,folder,false,&tx2);}
-        else{start_account(&ui,s,false,&auth_ref,&tx2);}
+        if needs_auth(&ui,s)||!backend::saved(s){start_account(&ui,s,true,true,&auth_ref,&tx2);}
+        else if s==Service::Mail&&connected(&ui,s){let folder=mail_ref.borrow().folder;page(&ui,&mail_ref,folder,false,&tx2);}
+        else{start_account(&ui,s,false,false,&auth_ref,&tx2);}
     }});
     let (weak,mail_ref)=(ui.as_weak(),mail.clone());
     g.on_disconnect(move|i|{if let(Some(ui),Some(s))=(weak.upgrade(),service(i)){
         if busy(&ui,s){return;}
         match backend::disconnect(s){Ok(())=>{
-            set_connected(&ui,s,false);set_status(&ui,s,"".into());match s{Service::Bars=>crate::bars_live::clear(&ui),Service::Mail=>clear_mail(&ui,&mail_ref)}
+            set_connected(&ui,s,false);set_cached(&ui,s,false);set_needs_auth(&ui,s,true);update_remembered(&ui,s);set_status(&ui,s,"".into());match s{Service::Bars=>crate::bars_live::clear(&ui),Service::Mail=>clear_mail(&ui,&mail_ref)}
         },Err(e)=>notice(&ui,readable_error(&e))}
     }});
+    let weak=ui.as_weak();
+    g.on_forget(move|i|{if let(Some(ui),Some(s))=(weak.upgrade(),service(i)){
+        if !busy(&ui,s){match store::forget_credentials(s){Ok(())=>update_remembered(&ui,s),Err(e)=>notice(&ui,readable_error(&e))}}
+    }});
     let (weak,auth_ref)=(ui.as_weak(),auth.clone());
-    g.on_submit(move|a,b|{
+    g.on_submit(move|a,b,remember|{
         let Some(ui)=weak.upgrade()else{return;};let g=ui.global::<AccountData>();
         if g.get_auth_stage()<=1{return;}
         if let Some(sender)=auth_ref.borrow().as_ref(){
-            g.set_auth_stage(1);let _=sender.send(Some((a.to_string(),b.to_string())));
+            g.set_auth_stage(1);let _=sender.send(Some((a.to_string(),b.to_string(),remember)));
         }
     });
     let (weak,auth_ref)=(ui.as_weak(),auth.clone());
@@ -194,9 +219,9 @@ pub fn init(ui:&MainWindow)->slint::Timer{
         let Some(ui)=weak.upgrade()else{return;};
         while let Ok(done)=rx.try_recv(){
             match done{
-                Completed::Account(s,result,login)=>{
+                Completed::Account(s,result,login,warning)=>{
                     if login{ui.global::<AccountData>().set_auth_stage(0);ui.global::<AccountData>().set_auth_service(0);*a.borrow_mut()=None;}
-                    apply_data(&ui,s,result,&m);
+                    apply_data(&ui,s,result,&m);if let Some(w)=warning{notice(&ui,w);}
                 }
                 Completed::Page(result,folder,append)=>{
                     set_busy(&ui,Service::Mail,false);let g=ui.global::<MailData>();
@@ -205,21 +230,23 @@ pub fn init(ui:&MainWindow)->slint::Timer{
                             let mut state=m.borrow_mut();state.folder=folder;if !append{state.messages.clear();}
                             let empty=rows.is_empty();
                             for row in rows{if !state.messages.iter().any(|r|r.id==row.id){state.messages.push(row);}}
-                            state.total=if empty{state.messages.len() as u64}else{total};render_mail(&ui,&state,!append);
+                            state.total=if empty{state.messages.len() as u64}else{total};render_mail(&ui,&state,!append);set_cached(&ui,Service::Mail,false);
                         }
-                        Err(e)=>{let text=readable_error(&e);g.set_status(text.clone().into());if expired(&e){set_connected(&ui,Service::Mail,false);set_status(&ui,Service::Mail,text);clear_mail(&ui,&m);}}
+                        Err(e)=>{let text=readable_error(&e);g.set_status(text.clone().into());set_cached(&ui,Service::Mail,true);if expired(&e){set_needs_auth(&ui,Service::Mail,true);set_status(&ui,Service::Mail,text);}}
                     }
                 }
-                Completed::Detail(result)=>{
+                Completed::Detail(result,has_cache)=>{
                     set_busy(&ui,Service::Mail,false);let g=ui.global::<MailData>();
                     match result{
                         Ok(d)=>{g.set_reader_body(d.body.into());g.set_reader_address(d.address.into());}
-                        Err(e)=>{let text=readable_error(&e);g.set_reader_body(text.clone().into());if expired(&e){set_connected(&ui,Service::Mail,false);set_status(&ui,Service::Mail,text);clear_mail(&ui,&m);}}
+                        Err(e)=>{let text=readable_error(&e);if !has_cache{g.set_reader_body(text.clone().into());}else{notice(&ui,text.clone());}set_cached(&ui,Service::Mail,true);if expired(&e){set_needs_auth(&ui,Service::Mail,true);set_status(&ui,Service::Mail,text);}}
                     }
                 }
             }
         }
     });
-    for s in [Service::Bars,Service::Mail]{if backend::saved(s){start_account(ui,s,false,&auth,&tx);}}
+    if let Some(snapshot)=store::cached_bars(){crate::bars_live::apply(ui,snapshot);set_connected(ui,Service::Bars,true);set_cached(ui,Service::Bars,true);}
+    if let Some(data)=store::cached_mailbox(){let mut state=mail.borrow_mut();*state=MailState{identity:data.identity,folders:data.folders,messages:data.messages,folder:0,total:data.total};render_mail(ui,&state,true);set_connected(ui,Service::Mail,true);set_cached(ui,Service::Mail,true);}
+    for s in [Service::Bars,Service::Mail]{update_remembered(ui,s);let saved=backend::saved(s);set_needs_auth(ui,s,!saved);if saved{start_account(ui,s,false,false,&auth,&tx);}else if connected(ui,s){set_status(ui,s,"Кэш · войдите снова".into());}}
     timer
 }

@@ -14,28 +14,40 @@ cargo run --manifest-path slint-probe/Cargo.toml
 - **Schedule:** search a group, teacher or room (the same `ts.mpei.ru/api`
   endpoints as Android), select it, star favorites, change weeks, refresh.
   The selected target and favorites persist in `%LOCALAPPDATA%\MPEI Lite\schedule.json`.
-  Weeks are cached in memory; no invented timetable is shown in live mode.
-  Multiple lessons in the same slot and Sunday lessons are retained.
+  Up to 64 previously visited weeks and recent search results persist on disk.
+  Same-slot lessons use one card with a +N badge and navigation through all lessons.
+  Sunday lessons are retained.
 - **BARS:** restores the DPAPI session made by the Rust probe if present, or
   use Connect to log in. MAX requires an explicit request and accepts the code
   as delivered, with no fixed length. See disciplines, control activities,
-  server weekly marks and attendance. Local grade prediction is offered only
+  server weekly marks and attendance. Week columns are hidden when the server
+  provides no valid week numbers; multiple real marks have individual color chips.
+  Discipline columns and the inspector divider can be resized. Local grade prediction is offered only
   for verified numeric marks and complete whole-percent weights totaling 100.
 - **Mail:** restores the existing Rust probe mailbox session, or use Connect
   with university mail credentials. Read folder pages, real conversation
-  metadata and text bodies. Load more messages, search the loaded list locally.
+  metadata and selectable/copyable text bodies with localized thread timestamps.
+  The folder and message-list dividers are draggable. Load more messages,
+  search the loaded list locally.
   Rendering HTML to plain text does not load external content. Reading does
   not modify unread state. Reply, send, downloads and notifications are
   deliberately disabled for this read-only integration.
 - **Settings:** real local connection/disconnection (disconnect removes the
-  DPAPI session, not a server logout). The passwords and MAX code are not
-  saved or logged. Saved cookies use the same Windows DPAPI file paths as
-  the Rust HTTP probe.
+  DPAPI session, saved credentials and private cache, not a server logout).
+  Password storage is opt-in in the login dialog; Settings can forget a saved
+  password independently of the session. Refresh after expiry can use a saved
+  password; MAX still requires explicit confirmation. MAX codes are never
+  persisted. Saved cookies use the Rust HTTP probe paths.
 
 All network operations run outside the GUI event loop. There are no automated
 login retries. Failed requests report an error rather than showing demo records.
-Live data is not persisted as plaintext; private information only lives in
-memory during this probe. Schedule data and favorites are public data.
+The last successful BARS snapshot, cached mail folders/pages (up to 12 folders
+and 200 messages per folder) and up to 40 opened message bodies are kept in
+current-user Windows DPAPI-encrypted files in `%LOCALAPPDATA%\MPEI Lite\private`.
+Offline or expired sessions retain cached data, with a cache indicator. This
+is a bounded read cache, not a full offline mailbox or attachment archive.
+Private data and saved passwords are never written as plaintext. Schedule
+search, weeks and favorites are public data stored as JSON.
 
 ## Offline design mode
 

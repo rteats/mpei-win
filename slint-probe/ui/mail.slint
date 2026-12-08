@@ -122,6 +122,7 @@ export component MailPage inherits Rectangle {
         toolbar := HorizontalLayout {
             x:0px;y:0px;width:parent.width;height:28px;spacing:4px;
             Heading{text:"Почта";}
+            if AccountData.live && AccountData.mail-cached: Text{text:"Кэш";font-size:11px;color:Theme.muted;vertical-alignment:center;}
             Rectangle{horizontal-stretch:1;}
             ToolButton{glyph:"search";hint:"Поиск по папке";plain:true;active:root.searching;activated=>{root.dismiss-popup();if(!root.split&&root.reader-open){root.reader-open=false;root.composing=false;root.searching=true;}else{root.searching=!root.searching;if(!root.searching){root.query="";}}}}
             ToolButton{glyph:"compose";label:root.width>=460px?"Написать":"";hint:AccountData.live?"Отправка пока не подключена":"Написать письмо (демо)";enabled:!AccountData.live;activated=>{root.new-message();}}

@@ -54,6 +54,13 @@ export global AccountData {
     callback connect(int);
     callback refresh(int);
     callback disconnect(int);
-    callback submit(string,string);
+    in property <bool> bars-needs-auth: false;
+    in property <bool> mail-needs-auth: false;
+    in property <bool> bars-cached: false;
+    in property <bool> mail-cached: false;
+    in property <bool> bars-remembered: false;
+    in property <bool> mail-remembered: false;
+    callback forget(int);
+    callback submit(string,string,bool);
     callback cancel();
 }

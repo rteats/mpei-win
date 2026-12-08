@@ -32,7 +32,7 @@ impl Target {
     fn category(&self) -> i32 { KIND.iter().position(|k| *k == self.kind).unwrap_or(0) as i32 + 1 }
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Class {
     date: String,
@@ -50,6 +50,8 @@ struct Class {
 struct Preferences {
     selected: Option<Target>,
     favorites: Vec<Target>,
+    #[serde(default)]
+    known: Vec<Target>,
 }
 #[derive(Default)]
 struct State {
@@ -118,7 +120,7 @@ fn preferences_path() -> Option<PathBuf> {
 fn read_prefs(path: &Option<PathBuf>) -> Preferences {
     let mut p: Preferences = path.as_ref().and_then(|p| std::fs::read(p).ok())
         .filter(|data| data.len() < 1_000_000).and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_default();
-    p.favorites.retain(Target::valid);
+    p.favorites.retain(Target::valid);p.known.retain(Target::valid);p.known.truncate(1000);
     if p.selected.as_ref().is_some_and(|t| !t.valid()) { p.selected = None; }
     p
 }
@@ -128,6 +130,22 @@ fn save_prefs(path: &Option<PathBuf>, prefs: &Preferences) -> Result<()> {
     std::fs::create_dir_all(path.parent().ok_or("Нет папки настроек")?).map_err(|_| "Не удалось сохранить избранное")?;
     let temp = path.with_extension("tmp");
     std::fs::write(&temp, data).and_then(|_| std::fs::rename(temp, path)).map_err(|_| "Не удалось сохранить избранное".into())
+}
+#[derive(Serialize,Deserialize)]
+struct StoredWeek {target:String,date:String,classes:Vec<Class>}
+fn weeks_path(path:&Option<PathBuf>)->Option<PathBuf>{path.as_ref().map(|p|p.with_file_name("schedule-weeks.json"))}
+fn read_weeks(path:&Option<PathBuf>)->HashMap<(String,NaiveDate),Vec<Class>>{
+    let Some(p)=weeks_path(path)else{return HashMap::new();};
+    if !std::fs::metadata(&p).is_ok_and(|m|m.len()<16_000_000){return HashMap::new();}
+    let rows:Vec<StoredWeek>=std::fs::read(p).ok().and_then(|b|serde_json::from_slice(&b).ok()).unwrap_or_default();
+    rows.into_iter().take(64).filter_map(|r|Some(((r.target,NaiveDate::parse_from_str(&r.date,"%Y-%m-%d").ok()?),r.classes))).collect()
+}
+fn save_weeks(path:&Option<PathBuf>,cache:&HashMap<(String,NaiveDate),Vec<Class>>){
+    let Some(p)=weeks_path(path)else{return;};
+    let rows:Vec<_>=cache.iter().map(|((target,date),classes)|StoredWeek{target:target.clone(),date:date.to_string(),classes:classes.clone()}).collect();
+    if let Ok(data)=serde_json::to_vec(&rows){if data.len()<16_000_000{
+        let tmp=p.with_extension("tmp");if let Some(dir)=p.parent(){if std::fs::create_dir_all(dir).is_ok(){let _=std::fs::write(&tmp,data).and_then(|_|std::fs::rename(tmp,p));}}
+    }}
 }
 fn render_targets(ui: &MainWindow, state: &State) {
     ui.global::<ScheduleData>().set_targets(model(state.results.iter().map(|t| crate::Target {
@@ -217,8 +235,11 @@ fn request_week(ui: &MainWindow, c: &Arc<Controller>) {
                 Ok(classes) => {
                     let count = render_week(&ui,date,&classes);
                     let mut state = c.state.lock().unwrap();
-                    if state.cache.len()>=24 { state.cache.clear(); }
+                    if state.cache.len()>=64 && !state.cache.contains_key(&(target.key(),date)) {
+                        if let Some(key)=state.cache.keys().min_by_key(|(_,date)|*date).cloned(){state.cache.remove(&key);}
+                    }
                     state.cache.insert((target.key(),date),classes);
+                    save_weeks(&c.preferences_path,&state.cache);
                     g.set_status(if count==0 { "На этой неделе нет занятий".into() } else { "".into() });
                 }
                 Err(error) => {
@@ -233,7 +254,7 @@ fn request_week(ui: &MainWindow, c: &Arc<Controller>) {
 pub fn init(ui: &MainWindow) -> Result<()> {
     let path=preferences_path();
     let c=Arc::new(Controller {
-        state:Mutex::new(State{prefs:read_prefs(&path),..State::default()}),
+        state:Mutex::new(State{prefs:read_prefs(&path),cache:read_weeks(&path),..State::default()}),
         search_generation:AtomicU64::new(0), week_generation:AtomicU64::new(0),client:client()?,preferences_path:path,
     });
     let g=ui.global::<ScheduleData>(); g.set_live(true);
@@ -264,8 +285,13 @@ pub fn init(ui: &MainWindow) -> Result<()> {
                 let g=ui.global::<ScheduleData>();g.set_searching(false);
                 let mut s=c.state.lock().unwrap();
                 match result {
-                    Ok(items)=>{s.results=items;g.set_search_status(if s.results.is_empty() {"Нет совпадений"} else {""}.into());}
-                    Err(e)=>{s.results.clear();g.set_search_status(e.into());}
+                    Ok(items)=>{
+                        for t in &items{if !s.prefs.known.iter().any(|k|k.key()==t.key()){s.prefs.known.push(t.clone());}}
+                        let excess=s.prefs.known.len().saturating_sub(1000);s.prefs.known.drain(..excess);
+                        let _=save_prefs(&c.preferences_path,&s.prefs);
+                        s.results=items;g.set_search_status(if s.results.is_empty() {"Нет совпадений"} else {""}.into());
+                    }
+                    Err(e)=>{let needle=query.to_lowercase();s.results=s.prefs.known.iter().chain(s.prefs.favorites.iter()).filter(|t|(filter==0||filter==t.category())&&t.label.to_lowercase().contains(&needle)).cloned().collect();s.results.sort_by_key(Target::key);s.results.dedup_by_key(|t|t.key());s.results.truncate(100);g.set_search_status(if s.results.is_empty(){e.into()}else{"Кэш поиска".into()});}
                 }
                 render_targets(&ui,&s);
             });

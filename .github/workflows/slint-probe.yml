@@ -57,6 +57,8 @@ jobs:
         run: cargo check --all-targets --features live-preview
       - name: Run offline unit tests
         run: cargo test --all-targets
+      - name: Run HTTP backend offline unit tests
+        run: cargo test --manifest-path ../rust-probe/Cargo.toml --target-dir target --lib
       - name: Save cache even if compilation fails
         if: always() && !cancelled() && steps.cargo-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4

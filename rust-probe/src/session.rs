@@ -39,7 +39,7 @@ pub fn load(path: &Path) -> Result<(String, CookieStore)> {
     let result = deserialize(&clear); clear.fill(0); result
 }
 #[cfg(windows)]
-fn dpapi(input: &mut [u8], protect: bool) -> Result<Vec<u8>> {
+pub(crate) fn dpapi(input: &mut [u8], protect: bool) -> Result<Vec<u8>> {
     use std::ptr::{null, null_mut};
     use windows_sys::Win32::Foundation::LocalFree;
     use windows_sys::Win32::Security::Cryptography::{CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData};
@@ -52,7 +52,7 @@ fn dpapi(input: &mut [u8], protect: bool) -> Result<Vec<u8>> {
     unsafe { let raw = std::slice::from_raw_parts_mut(out.pbData, out.cbData as usize); let result = raw.to_vec(); raw.fill(0); LocalFree(out.pbData.cast()); Ok(result) }
 }
 #[cfg(not(windows))]
-fn dpapi(_: &mut [u8], _: bool) -> Result<Vec<u8>> { Err("DPAPI is available only on Windows.".into()) }
+pub(crate) fn dpapi(_: &mut [u8], _: bool) -> Result<Vec<u8>> { Err("DPAPI is available only on Windows.".into()) }
 
 #[cfg(test)]
 mod tests {
@@ -66,3 +66,4 @@ mod tests {
         assert!(restored.get_request_values(&url).any(|(n,v)| n == "ses_bars" && v == "fixture"));
     }
 }
+

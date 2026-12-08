@@ -129,6 +129,12 @@ pub fn apply(ui:&MainWindow,snapshot:BarsSnapshot){
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]fn weekly_grades_are_individual_and_non_grades_are_neutral(){
+        use slint::Model;
+        let c=weekly_cell("5 2 3 6");
+        assert_eq!(c.tokens.iter().map(|t|t.level).collect::<Vec<_>>(),vec![3,1,2,0]);
+        assert_eq!(weekly_cell("—").tokens.row_count(),0);
+    }
     #[test]fn real_report_does_not_invent_marks(){
         let rows=vec![vec!["Лабораторная".into(),"20%".into(),"2".into(),"5 (07.12.2026)".into()],vec!["Работа".into(),"80%".into(),"3".into(),"".into()]];
         let s=subject("Математика, Иванов, Экзамен, 2026",&rows);

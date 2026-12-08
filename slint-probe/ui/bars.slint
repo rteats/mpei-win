@@ -245,6 +245,7 @@ export component BarsPage inherits Rectangle {
             x:0px;y:0px;width:parent.width;height:28px;spacing:9px;visible:!root.detail-visible||root.split;
             Heading {text:"БАРС";}
             Text {text:AccountData.live?BarsData.semester:"5 семестр";color:Theme.muted;max-width:180px;overflow:elide;font-size:12px;vertical-alignment:center;}
+            if AccountData.live && AccountData.bars-cached: Text{text:"Кэш";font-size:11px;color:Theme.muted;vertical-alignment:center;}
             Rectangle {horizontal-stretch:1;}
             ToolButton {glyph:"user";hint:"Сведения об обучении";plain:true;activated=>{root.show-profile=!root.show-profile;}}
             ToolButton {glyph:"refresh";hint:"Обновить БАРС";plain:true;enabled:!AccountData.bars-busy;activated=>{if(AccountData.live){AccountData.refresh(1);}else{DemoSession.notice="БАРС обновлён (демо)";}}}

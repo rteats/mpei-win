@@ -167,7 +167,7 @@ pub(super) fn snapshot(probe: &mut Probe, expected: Option<&str>, path: &Path, p
     let summary_doc=Html::parse_document(&report.body);
     let grade_table=summary_doc.select(&select("#tableMarkSummary")).next().ok_or("Weekly table missing.")?;
     let attendance=summary_doc.select(&select("#tableSkipSummary")).next().map(report_rows).unwrap_or_default();
-    Ok(super::authenticated::BarsSnapshot{disciplines:grades,weekly:report_rows(grade_table),attendance,profile,semester})
+    Ok(super::authenticated::BarsSnapshot{identity:student,disciplines:grades,weekly:report_rows(grade_table),attendance,profile,semester})
 }
 fn format_profile(raw:&str)->String{
     let mut profile=raw.replace("Расписание Графики приёма","").replace("Подробнее ЖЦ Студента","");

@@ -2,8 +2,12 @@
 //! request, identity, cookie and DPAPI implementation.
 use super::{AuthPrompt, Probe, Result, Service, bars, mail, session};
 use serde_json::{Value,json};
+use serde::{Deserialize,Serialize};
+use crate::protected_store as store;
 
+#[derive(Clone,Serialize,Deserialize)]
 pub struct BarsSnapshot {
+    pub identity: String,
     pub disciplines: Vec<(String, Vec<Vec<String>>)>,
     pub weekly: Vec<Vec<String>>,
     pub attendance: Vec<Vec<String>>,
@@ -18,20 +22,23 @@ pub fn saved(service: Service) -> bool { session::path(service).is_ok_and(|p|p.i
 pub fn disconnect(service: Service) -> Result<()> {
     let p=session::path(service)?;
     if p.exists(){std::fs::remove_file(p).map_err(|_|"Could not remove local session.")?;}
+    store::clear(service)?;
     Ok(())
 }
 pub fn grades(prompt: Option<&mut dyn AuthPrompt>) -> Result<BarsSnapshot> {
     let path=session::path(Service::Bars)?;
-    match prompt {
+    let snapshot=match prompt {
         Some(p)=>bars::snapshot(&mut Probe::new(Service::Bars)?,None,&path,p),
         None=>{
             let (mut probe,id)=restore(Service::Bars)?;
             bars::snapshot(&mut probe,Some(&id),&path,&mut super::TerminalPrompt)
         }
-    }
+    }?;
+    store::cache_bars(&snapshot);
+    Ok(snapshot)
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Folder {
     pub id: String,
     pub name: String,
@@ -46,12 +53,13 @@ impl Folder {
         else {json!({"__type":"FolderId:#Exchange","Id":self.id})}
     }
 }
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Message {
     pub id:String,pub sender:String,pub address:String,pub subject:String,pub preview:String,
     pub date:String,pub unread:bool,pub attachment:bool,pub item:bool,
 }
 fn txt(value:&Value)->String{value.as_str().unwrap_or("").to_owned()}
+#[derive(Clone,Serialize,Deserialize)]
 pub struct Mailbox { pub identity:String, pub folders:Vec<Folder>, pub messages:Vec<Message>, pub total:u64 }
 fn verified_mail(prompt:Option<&mut dyn AuthPrompt>)->Result<(Probe,String)> {
     let (mut probe,id)=match prompt{
@@ -129,14 +137,15 @@ pub fn mailbox(prompt:Option<&mut dyn AuthPrompt>)->Result<Mailbox>{
     let folders=folders(&mut probe)?;
     let (messages,total)=conversations(&mut probe,&folders[0],0)?;
     save_mail(&probe,&identity)?;
-    Ok(Mailbox{identity,folders,messages,total})
+    let mailbox=Mailbox{identity,folders,messages,total};store::cache_mailbox(&mailbox);Ok(mailbox)
 }
 pub fn folder_page(account:&str,folder:&Folder,offset:u64)->Result<(Vec<Message>,u64)>{
     let (mut probe,identity)=verified_mail(None)?;
     if identity!=account{return Err("Saved session belongs to another mailbox.".into());}
     let result=conversations(&mut probe,folder,offset)?;
-    save_mail(&probe,&identity)?;Ok(result)
+    save_mail(&probe,&identity)?;store::cache_page(&identity,folder,offset,&result);Ok(result)
 }
+#[derive(Clone,Serialize,Deserialize)]
 pub struct Detail {pub body:String,pub address:String}
 fn thread_date(raw:&str)->String {
     chrono::DateTime::parse_from_rfc3339(raw).ok().map(|d|d.with_timezone(&chrono::FixedOffset::east_opt(3*3600).unwrap()).format("%d.%m.%Y %H:%M").to_string()).unwrap_or_default()
@@ -177,5 +186,5 @@ pub fn message_detail(account:&str,message:&Message)->Result<Detail>{
     }
     if parts.is_empty(){return Err("Message body unavailable.".into());}
     save_mail(&probe,&identity)?;
-    Ok(Detail{body:if parts.len()==1&&!message.item{single_body}else{parts.join("\n\n──────────\n\n")},address})
+    let detail=Detail{body:if parts.len()==1&&!message.item{single_body}else{parts.join("\n\n──────────\n\n")},address};store::cache_detail(&identity,message,&detail);Ok(detail)
 }

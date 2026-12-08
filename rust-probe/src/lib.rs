@@ -2,6 +2,7 @@ mod bars;
 mod mail;
 mod session;
 pub mod authenticated;
+pub mod protected_store;
 
 use cookie_store::CookieStore;
 use reqwest::{Method, Url, blocking::Client, header};
