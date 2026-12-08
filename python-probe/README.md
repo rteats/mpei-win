@@ -14,3 +14,16 @@ py -3 -m venv .venv
 `login` reads credentials interactively and requests MAX only after confirmation. It checks the authenticated student route and parses the discipline marks plus weekly grade table before saving cookies and student ID under `%LOCALAPPDATA%\MPEI-Win-Probe\bars-session.dpapi` (Windows current-user DPAPI; passwords and grades are never written). `refresh` starts a fresh process and tries the saved session without credentials. `clear` removes the local encrypted session; it does not log out from the server. `--show-grades` prints private grades locally; omit it when sharing output. Status output contains no account names, IDs, URLs, password, code, cookies, or response bodies.
 
 Offline synthetic tests: `python -m unittest discover -s python-probe -v`. These do not contact MPEI. Actual live HTTP and Windows DPAPI behavior are unverified until the owner runs the probe. A successful result would support exploring Python, not prove that Rust caused the previous 403: this probe starts on a different entry route and uses a different HTTP/TLS stack.
+
+## Mail / OWA HTTP-only experiment
+
+Use the same Python environment:
+
+```powershell
+.\.venv\Scripts\python.exe python-probe\mail_probe.py login
+.\.venv\Scripts\python.exe python-probe\mail_probe.py refresh
+```
+
+This follows the Android native OWA password form flow, checks `sessiondata.ashx` and the authenticated mailbox identity, enumerates folders with `FindFolder`, and requests 10 recent inbox conversations with `FindConversation`. These are read-only mailbox operations: no sending, marking read, deletion, or other message modifications. `--show-inbox` optionally displays private folder names, senders, dates and subjects on your local screen. Without it, only counts and safe status output are printed.
+
+The Mail session is encrypted separately in `%LOCALAPPDATA%\MPEI-Win-Probe\mail-session.dpapi`. `clear` removes only that local Mail session. Both probes can coexist. Mail's live behavior and actual Windows DPAPI restoration need owner validation; synthetic tests exercise the flow and cookie round-trip without contacting MPEI.
