@@ -234,8 +234,8 @@ class Bars:
             if not isinstance(delivered, dict) or delivered.get('success') is not True:
                 raise ProbeError('MAX code delivery was not confirmed.')
             code = getpass.getpass('MAX code: ').strip()
-            if not re.fullmatch(r'[0-9]{6}', code):
-                raise ProbeError('Expected six digits; no code submitted.')
+            if not code:
+                raise ProbeError('Empty code; no code submitted.')
             page = self.post('code confirmation', page, challenge, [('AF2_Code', code)])
             del code
         if form(page, 'Password') or form(page, 'AF2_Code'):

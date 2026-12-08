@@ -32,7 +32,7 @@ class ProbeTests(unittest.TestCase):
                 self.assertEqual(req.url.params['tid'], '3')
                 return httpx.Response(200, json={'success': True})
             if route.endswith('/LoginCode'):
-                self.assertIn(b'AF2_Code=123456', req.content)
+                self.assertIn(b'AF2_Code=12345678', req.content)
                 return httpx.Response(302, headers={'Location': b.MAIN+'?studentID=fixture',
                     'Set-Cookie': 'ses_bars=invented; Path=/bars_web/; Secure; HttpOnly'})
             self.assertIn('ses_bars=invented', req.headers.get('Cookie', ''))
@@ -40,7 +40,7 @@ class ProbeTests(unittest.TestCase):
             return httpx.Response(200, text=MAIN if route == b.MAIN else SUMMARY,
                                   headers={'Content-Type':'text/html; charset=utf-8'})
         with httpx.Client(transport=httpx.MockTransport(handler)) as client:
-            with patch('builtins.input', side_effect=['fixture-user', 'y']), patch('getpass.getpass', side_effect=['fixture-password','123456']):
+            with patch('builtins.input', side_effect=['fixture-user', 'y']), patch('getpass.getpass', side_effect=['fixture-password','12345678']):
                 student, marks, summary = b.Bars(client).login()
             self.assertEqual(student, 'fixture')
             self.assertEqual(marks, [('Алгебра', [['Экзамен','5']])])
