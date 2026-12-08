@@ -1,3 +1,4 @@
+import base64
 import json
 import sys
 import tempfile
@@ -68,6 +69,47 @@ class MailProbeTests(unittest.TestCase):
                     self.assertEqual(len(m.Owa(client).inbox()),1)
                     self.assertNotIn('Cookie',client.build_request('GET','https://example.com').headers)
         self.assertEqual(calls.count(('POST','/CookieAuth.dll')),1)
+
+    def test_basic_challenge_uses_credentials_only_after_challenge(self):
+        calls = []
+        def handler(req):
+            calls.append(req)
+            if len(calls) == 1:
+                self.assertNotIn('Authorization', req.headers)
+                return httpx.Response(401, headers={'WWW-Authenticate': 'Basic realm="fixture"'})
+            self.assertEqual(req.headers.get('Authorization'), 'Basic '+base64.b64encode(b'fixture:fixture-password').decode())
+            if req.url.path == '/owa/':
+                return httpx.Response(200, headers={'Set-Cookie':'X-OWA-CANARY=fixture-token; Path=/owa/; Secure; HttpOnly'})
+            if req.url.path == '/owa/sessiondata.ashx':
+                return httpx.Response(200, json=mailbox())
+            self.assertEqual(req.url.path, '/owa/service.svc')
+            self.assertEqual(req.headers.get('X-OWA-CANARY'),'fixture-token')
+            return httpx.Response(200, json=service({'Conversations':[]}))
+        with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+            owa = m.Owa(client)
+            with patch('getpass.getpass', side_effect=['fixture','fixture-password']):
+                self.assertTrue(owa.login())
+            self.assertEqual(owa.inbox(), [])
+            with self.assertRaises(m.ProbeError):
+                owa.request('test','https://example.com/')
+        self.assertEqual(len(calls), 4)
+
+    def test_basic_rejected_not_retried(self):
+        calls = []
+        def handler(req):
+            calls.append(req)
+            return httpx.Response(401, headers={'WWW-Authenticate':'Basic realm="fixture"'})
+        with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+            with patch('getpass.getpass', side_effect=['fixture','invalid-password']):
+                with self.assertRaisesRegex(m.ProbeError,'401'):
+                    m.Owa(client).login()
+        self.assertEqual(len(calls),2)
+
+    def test_unknown_challenge_not_attempted(self):
+        with httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(401,headers={'WWW-Authenticate':'Negotiate'}))) as client:
+            with patch('getpass.getpass', side_effect=AssertionError('No prompt allowed')):
+                with self.assertRaisesRegex(m.ProbeError,'401'):
+                    m.Owa(client).login()
 
     def test_denial_stops_without_credentials(self):
         with httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(403))) as client:

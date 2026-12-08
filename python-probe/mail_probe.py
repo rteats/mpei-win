@@ -4,6 +4,7 @@ import getpass
 import hashlib
 import json
 import os
+import re
 import sys
 import time
 from dataclasses import dataclass
@@ -119,14 +120,18 @@ def inbox_body(count):
 class Owa:
     def __init__(self, client):
         self.client = client
+        self.auth = None
 
-    def request(self, stage, url, method='GET', headers=None, content=None, follow_get=False, allow_redirect=False, read_body=True):
+    def request(self, stage, url, method='GET', headers=None, content=None, follow_get=False, allow_redirect=False, read_body=True, allow_basic_challenge=False):
         for _ in range(8):
             trusted(url)
             start = time.monotonic()
-            with self.client.stream(method, url, headers=headers, content=content) as response:
+            with self.client.stream(method, url, headers=headers, content=content, auth=self.auth) as response:
                 status = response.status_code
                 print(f'[{stage}] {method} {response.http_version} {status} ({time.monotonic()-start:.2f}s)', flush=True)
+                if (status == 401 and allow_basic_challenge and method == 'GET' and self.auth is None
+                        and re.search(r'(?:^|,)\s*Basic(?:\s|,|$)', response.headers.get('WWW-Authenticate', ''), re.I)):
+                    return Reply(url, status, b'')
                 if status in (401, 403, 429, 440):
                     raise ProbeError(f'HTTP {status}: access refused, expired or rate limited; no automatic retry.')
                 if status in REDIRECTS:
@@ -153,7 +158,17 @@ class Owa:
         raise ProbeError('Too many redirects.')
 
     def login(self):
-        page = self.request('login page', ROOT, follow_get=True)
+        page = self.request('login page', ROOT, follow_get=True, allow_basic_challenge=True)
+        if page.status == 401:
+            print('Server requested HTTP Basic authentication over HTTPS.', flush=True)
+            account = getpass.getpass('MPEI mail account (hidden): ').strip()
+            password = getpass.getpass('Password: ')
+            if not account or not password or ':' in account:
+                raise ProbeError('Empty or invalid credentials; stopped.')
+            self.auth = httpx.BasicAuth(account, password)
+            del password
+            self.request('Basic authentication', page.url, follow_get=True, read_body=False)
+            return self.verify()
         action, extra, user_field, password_field = login_form(page)
         account = getpass.getpass('MPEI mail account (hidden): ').strip()
         password = getpass.getpass('Password: ')
@@ -321,7 +336,7 @@ def main():
         account = owa.login() if args.mode == 'login' else owa.verify(load_session(client))
         # Save verified auth even if a separate read-only API shape needs debugging.
         save_session(client, account)
-        print('SUCCESS: Mail session saved with Windows DPAPI.', flush=True)
+        print('SUCCESS: Mail session cookies saved with Windows DPAPI (no password saved).', flush=True)
         folders = owa.folders()
         rows = owa.inbox()
         save_session(client, account)
