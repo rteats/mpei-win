@@ -4,6 +4,7 @@ use slint::{ComponentHandle, ModelRc, VecModel};
 slint::include_modules!();
 mod bars_demo;
 mod calendar_demo;
+mod schedule_live;
 
 const WEEKDAYS: [&str; 6] = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
 
@@ -38,6 +39,7 @@ fn set_week(ui: &MainWindow, date: NaiveDate) {
     ui.set_week_month(monday.month() as i32);
     ui.set_week_day(monday.day() as i32);
     ui.set_alternate_week(monday.iso_week().week() % 2 == 0);
+    if ui.global::<ScheduleData>().get_live() { ui.global::<ScheduleData>().invoke_load(); }
 }
 
 fn main() -> Result<(), slint::PlatformError> {
@@ -45,6 +47,9 @@ fn main() -> Result<(), slint::PlatformError> {
     bars_demo::init(&ui);
     calendar_demo::init(&ui);
     set_week(&ui, Local::now().date_naive());
+    if !std::env::args().any(|a| a == "--demo") {
+        if let Err(e) = schedule_live::init(&ui) { ui.global::<DemoSession>().set_notice(e.into()); }
+    }
 
     let weak = ui.as_weak();
     ui.on_shift_week(move |direction| {

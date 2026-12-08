@@ -5,9 +5,26 @@ import { DateChooser, CalendarData } from "calendar.slint";
 import { ToolButton, Heading, Rule } from "widgets.slint";
 
 export struct WeekDay { label: string, today: bool }
-struct Slot { start-time: string, end-time: string }
-struct Lesson { subject: string, kind: string, room: string, teacher: string, glyph: string, accent: color }
-struct Target { name: string, category: int, glyph: string }
+export struct Slot { start-time: string, end-time: string }
+export struct Lesson { subject: string, kind: string, room: string, teacher: string, glyph: string, accent: color }
+export struct Target { name: string, category: int, glyph: string, key: string, favorite: bool }
+export struct ScheduleCell { lessons: [Lesson] }
+export struct ScheduleRow { slot: Slot, offset: int, units: int, cells: [ScheduleCell] }
+export global ScheduleData {
+    in property <bool> live: false;
+    in property <[Target]> targets: [];
+    in property <string> selected-name: "";
+    in property <string> status: "";
+    in property <string> search-status: "";
+    in property <bool> searching: false;
+    in property <[ScheduleRow]> rows: [];
+    in property <int> total-units: 6;
+    callback search(string, int, int);
+    callback select(string);
+    callback favorite(string);
+    callback load();
+}
+
 
 component MatrixHeader inherits Rectangle {
     in property <string> label: "";
@@ -70,7 +87,7 @@ component LessonCell inherits Rectangle {
         }
         Icon {
             x: 6px; y: parent.height - 17px;
-            glyph: root.lesson.glyph; tint: root.lesson.accent;
+            glyph: root.lesson.glyph; tint: root.lesson.glyph=="lab"?Theme.green:root.lesson.glyph=="practice"?Theme.amber:Theme.blue;
             width: 12px; height: 12px;
         }
         Text {
@@ -114,15 +131,16 @@ export component SchedulePage inherits Rectangle {
     background: Theme.canvas;
 
     property <int> target-index: 0;
-    property <[Target]> targets: [
-        {name:"А-00-26",category:1,glyph:"group"},
-        {name:"А-00-25",category:1,glyph:"group"},
-        {name:"Б-00-26",category:1,glyph:"group"},
-        {name:"Иванов И. И.",category:2,glyph:"user"},
-        {name:"Петрова А. С.",category:2,glyph:"user"},
-        {name:"А-312",category:3,glyph:"pin"},
-        {name:"В-301",category:3,glyph:"pin"},
+    property <[Target]> demo-targets: [
+        {name:"А-00-26",category:1,glyph:"group",key:"",favorite:false},
+        {name:"А-00-25",category:1,glyph:"group",key:"",favorite:false},
+        {name:"Б-00-26",category:1,glyph:"group",key:"",favorite:false},
+        {name:"Иванов И. И.",category:2,glyph:"user",key:"",favorite:false},
+        {name:"Петрова А. С.",category:2,glyph:"user",key:"",favorite:false},
+        {name:"А-312",category:3,glyph:"pin",key:"",favorite:false},
+        {name:"В-301",category:3,glyph:"pin",key:"",favorite:false},
     ];
+    property <[Target]> targets: ScheduleData.live ? ScheduleData.targets : root.demo-targets;
     property <bool> fav-a: true;
     property <bool> fav-b: false;
     property <bool> fav-c: true;
@@ -131,9 +149,11 @@ export component SchedulePage inherits Rectangle {
     property <bool> fav-f: false;
     property <bool> fav-g: false;
     pure function is-favorite(i: int) -> bool {
+        if (ScheduleData.live) { return root.targets[i].favorite; }
         return i==0 ? root.fav-a : i==1 ? root.fav-b : i==2 ? root.fav-c : i==3 ? root.fav-d : i==4 ? root.fav-e : i==5 ? root.fav-f : root.fav-g;
     }
     function star(i: int) {
+        if (ScheduleData.live) { ScheduleData.favorite(root.targets[i].key); return; }
         if (i==0) { root.fav-a = !root.fav-a; }
         else if (i==1) { root.fav-b = !root.fav-b; }
         else if (i==2) { root.fav-c = !root.fav-c; }
@@ -147,17 +167,22 @@ export component SchedulePage inherits Rectangle {
     property <int> filter:0;
     property <int> highlighted-target:-1;
     pure function next-result(i: int, direction: int) -> int {
+        if (ScheduleData.live) {
+            if (root.targets.length == 0) { return -1; }
+            return max(0,min(root.targets.length - 1, i + direction));
+        }
         return direction>0 ?
             (i<0&&root.matches(0)?0:i<1&&root.matches(1)?1:i<2&&root.matches(2)?2:i<3&&root.matches(3)?3:i<4&&root.matches(4)?4:i<5&&root.matches(5)?5:i<6&&root.matches(6)?6:i) :
             (i>6&&root.matches(6)?6:i>5&&root.matches(5)?5:i>4&&root.matches(4)?4:i>3&&root.matches(3)?3:i>2&&root.matches(2)?2:i>1&&root.matches(1)?1:i>0&&root.matches(0)?0:i);
     }
     pure function matches(i: int) -> bool {
+        if (ScheduleData.live) { return i>=0 && i<root.targets.length && !ScheduleData.searching; }
         return root.picker-mode == 2 && root.query.is-empty ? root.is-favorite(i) :
             (root.filter == 0 || root.filter == root.targets[i].category) &&
             (root.query.is-empty || root.targets[i].name.to-lowercase().replace-all(root.query.to-lowercase(), "") != root.targets[i].name.to-lowercase());
     }
     function select-target(i: int) {
-        root.target-index = i;
+        if (ScheduleData.live) { ScheduleData.select(root.targets[i].key); } else { root.target-index = i; }
         root.picker-mode = 0;
         root.detail-open = false;
     }
@@ -167,6 +192,7 @@ export component SchedulePage inherits Rectangle {
         root.picker-mode = root.picker-mode == mode ? 0 : mode;
         if (mode == 2) { root.query = ""; root.filter = 0; }
         root.highlighted-target=-1;
+        if (ScheduleData.live && root.picker-mode != 0) { ScheduleData.search(root.query,root.filter,root.picker-mode); }
     }
     property <bool> detail-open: false;
     property <int> detail-row: 0;
@@ -174,7 +200,9 @@ export component SchedulePage inherits Rectangle {
     property <length> detail-x: 0px;
     property <length> detail-y: 0px;
     property <bool> narrow-detail: root.width < 460px || root.height < 270px;
-    property <Lesson> detail-lesson: root.lessons[root.lesson-index(root.detail-row,root.detail-col)];
+    property <Lesson> detail-lesson: ScheduleData.live ? root.live-detail : root.lessons[root.lesson-index(root.detail-row,root.detail-col)];
+    property <Lesson> live-detail;
+    property <string> live-detail-time;
     property <[Slot]> slots: [
         {start-time:"09:20",end-time:"10:55"},{start-time:"11:10",end-time:"12:45"},
         {start-time:"13:45",end-time:"15:20"},{start-time:"15:35",end-time:"17:10"},
@@ -208,14 +236,14 @@ export component SchedulePage inherits Rectangle {
     property <[int]> matrix: root.target-index == 0 ? (root.alternate-week ? root.matrix-b : root.matrix-a) :
         root.target-index == 1 || root.target-index == 3 || root.target-index == 5 ? root.matrix-c : root.matrix-b;
     pure function lesson-index(r: int, c: int) -> int {
-        return root.targets[root.target-index].category==2 && root.lessons[root.matrix[r*6+c]].teacher!=root.targets[root.target-index].name ? 0 :
-            root.targets[root.target-index].category==3 && root.lessons[root.matrix[r*6+c]].room!=root.targets[root.target-index].name ? 0 : root.matrix[r*6+c];
+        return root.demo-targets[root.target-index].category==2 && root.lessons[root.matrix[r*6+c]].teacher!=root.demo-targets[root.target-index].name ? 0 :
+            root.demo-targets[root.target-index].category==3 && root.lessons[root.matrix[r*6+c]].room!=root.demo-targets[root.target-index].name ? 0 : root.matrix[r*6+c];
     }
     property <bool> compact-toolbar: root.width < 680px;
     property <length> time-width: 65px;
     property <length> header-height: 28px;
     property <length> row-height: max(56px, min(64px, (root.height - toolbar.height - 30px - root.header-height)/6));
-    property <length> matrix-height: root.header-height + 6*root.row-height;
+    property <length> matrix-height: root.header-height + (ScheduleData.live ? ScheduleData.total-units : 6)*root.row-height;
 
     property <bool> date-open: false;
     out property <bool> modal-open: root.date-open || root.picker-mode != 0 || (root.detail-open && !root.narrow-detail);
@@ -238,7 +266,7 @@ export component SchedulePage inherits Rectangle {
             x: 0px; y: 0px; width: root.compact-toolbar ? parent.width : parent.width;
             height: 28px; spacing: 4px;
             Heading { text:"Расписание"; }
-            ToolButton { label: root.targets[root.target-index].name; glyph: "down"; hint:"Выбрать расписание"; activated => { root.open-picker(2); } }
+            ToolButton { label: ScheduleData.live ? (ScheduleData.selected-name.is-empty ? "Выбрать" : ScheduleData.selected-name) : root.demo-targets[root.target-index].name; glyph: "down"; hint:"Выбрать расписание"; activated => { root.open-picker(2); } }
             ToolButton { glyph:"search"; hint:"Поиск"; plain:true; activated => { root.open-picker(1); } }
             ToolButton { glyph:"star"; hint:"Избранное"; plain:true; activated => { root.open-picker(2); } }
             Rectangle { horizontal-stretch: 1; }
@@ -246,7 +274,7 @@ export component SchedulePage inherits Rectangle {
             if !root.compact-toolbar: ToolButton { label:root.week-label; glyph:"down"; hint:"К дате"; activated => { root.open-date(); } }
             if !root.compact-toolbar: ToolButton { glyph:"next"; hint:"Следующая неделя"; activated => { root.shift-week(1); root.detail-open=false; } }
             if !root.compact-toolbar: ToolButton { glyph:"calendar"; icon-number:"\{root.today-number}"; hint:"Сегодня (\{root.today-number})"; plain:true; activated => { root.jump-today(); root.detail-open=false; } }
-            if !root.compact-toolbar: ToolButton { glyph:"refresh"; hint:"Обновить"; plain:true; activated => { DemoSession.notice = "Расписание обновлено (демо)"; } }
+            if !root.compact-toolbar: ToolButton { glyph:"refresh"; hint:"Обновить"; plain:true; activated => { if (ScheduleData.live) { ScheduleData.load(); } else { DemoSession.notice="Расписание обновлено (демо)"; } } }
         }
         if root.compact-toolbar: HorizontalLayout {
             x:0px; y:32px; width:parent.width; height:28px; spacing:4px;
@@ -255,7 +283,7 @@ export component SchedulePage inherits Rectangle {
             ToolButton { glyph:"next"; hint:"Следующая неделя"; activated => { root.shift-week(1); root.detail-open=false; } }
             Rectangle { horizontal-stretch:1; }
             ToolButton { glyph:"calendar"; icon-number:"\{root.today-number}"; hint:"Сегодня"; plain:true; activated => { root.jump-today(); root.detail-open=false; } }
-            ToolButton { glyph:"refresh"; hint:"Обновить"; plain:true; activated => { DemoSession.notice="Расписание обновлено (демо)"; } }
+            ToolButton { glyph:"refresh"; hint:"Обновить"; plain:true; activated => { if (ScheduleData.live) { ScheduleData.load(); } else { DemoSession.notice="Расписание обновлено (демо)"; } } }
         }
     }
 
@@ -271,18 +299,24 @@ export component SchedulePage inherits Rectangle {
             Rectangle {
                 x:0px; y:days-scroll.content-y; width:parent.width; height:root.matrix-height;
                 MatrixHeader { x:0px; y:0px; width:parent.width; height:root.header-height; clock:true; }
-                for time-slot[r] in root.slots: TimeCell {
+                for time-slot[r] in (ScheduleData.live ? [] : root.slots): TimeCell {
                     x:0px; y:root.header-height + r*root.row-height;
                     width:parent.width; height:root.row-height;
                     number:r+1; slot:time-slot;
+                }
+                for row[r] in ScheduleData.rows: TimeCell {
+                    x:0px; y:root.header-height + row.offset*root.row-height;
+                    width:parent.width; height:row.units*root.row-height;
+                    number:r+1; slot:row.slot;
+                    visible:ScheduleData.live;
                 }
             }
         }
         days-scroll := ScrollView {
             x:root.time-width; y:0px;
             width:parent.width - root.time-width; height:parent.height;
-            property <length> day-width: max(105px, (self.width - 16px)/6);
-            content-width: self.day-width*6;
+            property <length> day-width: max(105px, (self.width - 16px)/max(1,root.week-days.length));
+            content-width: self.day-width*root.week-days.length;
             content-height: root.matrix-height;
             Rectangle {
                 x:0px; y:0px; width:days-scroll.content-width; height:days-scroll.content-height;
@@ -290,7 +324,7 @@ export component SchedulePage inherits Rectangle {
                     x:c*days-scroll.day-width; y:0px; width:days-scroll.day-width; height:root.header-height;
                     label:weekday.label; today:weekday.today;
                 }
-                for r in 6: Rectangle {
+                for r in (ScheduleData.live ? 0 : 6): Rectangle {
                     x:0px; y:root.header-height + r*root.row-height; width:parent.width; height:root.row-height;
                     for weekday[c] in root.week-days: LessonCell {
                         x:c*days-scroll.day-width; y:0px; width:days-scroll.day-width; height:root.row-height;
@@ -304,7 +338,33 @@ export component SchedulePage inherits Rectangle {
                         }
                     }
                 }
+                for row[r] in ScheduleData.rows: Rectangle {
+                    visible:ScheduleData.live;
+                    x:0px; y:root.header-height + row.offset*root.row-height; width:parent.width; height:row.units*root.row-height;
+                    for cell[c] in row.cells: Rectangle {
+                        x:c*days-scroll.day-width; y:0px; width:days-scroll.day-width; height:parent.height;
+                        background:root.week-days[c].today ? Theme.hover : Theme.table;
+                        Rectangle { width:1px; x:parent.width - 1px; background:Theme.border; }
+                        Rectangle { height:1px; y:parent.height - 1px; background:Theme.border; }
+                        for actual[k] in cell.lessons: LessonCell {
+                            x:0px; y:k*root.row-height; width:parent.width; height:root.row-height;
+                            lesson:actual; today:root.week-days[c].today;
+                            activated => {
+                                root.live-detail=actual;
+                                root.live-detail-time=row.slot.start-time+" – "+row.slot.end-time;
+                                root.detail-x=self.absolute-position.x - root.absolute-position.x;
+                                root.detail-y=self.absolute-position.y - root.absolute-position.y+self.height;
+                                root.detail-open=true; root.picker-mode=0; root.date-open=false;
+                            }
+                        }
+                    }
+                }
             }
+        }
+        if ScheduleData.live && !ScheduleData.status.is-empty: Rectangle {
+            x:root.time-width; y:root.header-height; width:parent.width - root.time-width; height:35px;
+            background:Theme.surface;
+            Text { text:ScheduleData.status; color:Theme.muted; font-size:12px; wrap:word-wrap; horizontal-alignment:center; vertical-alignment:center; }
         }
     }
 
@@ -330,9 +390,9 @@ export component SchedulePage inherits Rectangle {
                     Heading { text:root.detail-lesson.subject; horizontal-stretch:1; }
                     if !root.narrow-detail: ToolButton { glyph:"close"; hint:"Закрыть"; plain:true; activated => { root.detail-open=false; } }
                 }
-                DetailLine { glyph:root.detail-lesson.glyph; tint:root.detail-lesson.accent; value:root.detail-lesson.kind; }
+                DetailLine { glyph:root.detail-lesson.glyph; tint:root.detail-lesson.glyph=="lab"?Theme.green:root.detail-lesson.glyph=="practice"?Theme.amber:Theme.blue; value:root.detail-lesson.kind; }
                 Rule {}
-                DetailLine { glyph:"clock"; value:root.slots[root.detail-row].start-time+" – "+root.slots[root.detail-row].end-time; }
+                DetailLine { glyph:"clock"; value:ScheduleData.live ? root.live-detail-time : root.slots[root.detail-row].start-time+" – "+root.slots[root.detail-row].end-time; }
                 DetailLine { glyph:"pin"; value:root.detail-lesson.room; }
                 DetailLine { glyph:"user"; value:root.detail-lesson.teacher; }
                 Rectangle { vertical-stretch:1; }
@@ -363,21 +423,21 @@ export component SchedulePage inherits Rectangle {
                         font-size:Theme.font;
                         horizontal-stretch:1;
                         init => { self.focus(); }
-                        edited(value) => { root.highlighted-target=-1; }
+                        edited(value) => { root.highlighted-target=-1; if (ScheduleData.live) { ScheduleData.search(value,root.filter,root.picker-mode); } }
                         key-pressed(ev) => {
                             if (ev.text==Key.DownArrow) { root.highlighted-target=root.next-result(root.highlighted-target,1); return accept; }
-                            if (ev.text==Key.UpArrow) { root.highlighted-target=root.next-result(root.highlighted-target<0?7:root.highlighted-target,-1); return accept; }
+                            if (ev.text==Key.UpArrow) { root.highlighted-target=root.next-result(root.highlighted-target<0?root.targets.length:root.highlighted-target,-1); return accept; }
                             return reject;
                         }
                         accepted(value) => {
                             if (root.highlighted-target>=0 && root.matches(root.highlighted-target)) { root.select-target(root.highlighted-target); }
                             else if (root.matches(0)) { root.select-target(0); }
-                            else if (root.matches(1)) { root.select-target(1); }
-                            else if (root.matches(2)) { root.select-target(2); }
-                            else if (root.matches(3)) { root.select-target(3); }
-                            else if (root.matches(4)) { root.select-target(4); }
-                            else if (root.matches(5)) { root.select-target(5); }
-                            else if (root.matches(6)) { root.select-target(6); }
+                            else if (!ScheduleData.live && root.matches(1)) { root.select-target(1); }
+                            else if (!ScheduleData.live && root.matches(2)) { root.select-target(2); }
+                            else if (!ScheduleData.live && root.matches(3)) { root.select-target(3); }
+                            else if (!ScheduleData.live && root.matches(4)) { root.select-target(4); }
+                            else if (!ScheduleData.live && root.matches(5)) { root.select-target(5); }
+                            else if (!ScheduleData.live && root.matches(6)) { root.select-target(6); }
                         }
                     }
                     ToolButton { glyph:"close"; hint:"Закрыть"; plain:true; activated => { root.picker-mode=0; } }
@@ -386,7 +446,7 @@ export component SchedulePage inherits Rectangle {
                     height:26px; spacing:2px;
                     for label[i] in ["Все","Группы","Преподаватели","Аудитории"]: ToolButton {
                         label:root.width<450px && i==2 ? "Препод." : root.width<450px && i==3 ? "Ауд." : label; hint:label; active:root.filter==i; plain:true;
-                        activated => { root.filter=i; root.highlighted-target=-1; }
+                        activated => { root.filter=i; root.highlighted-target=-1; if (ScheduleData.live) { ScheduleData.search(root.query,i,root.picker-mode); } }
                     }
                     Rectangle { horizontal-stretch:1; }
                 }
@@ -403,7 +463,7 @@ export component SchedulePage inherits Rectangle {
                                 spacing:3px;
                                 ToolButton {
                                     label:target.name; glyph:target.glyph;
-                                    active:root.highlighted-target==i || (root.highlighted-target<0 && root.target-index==i); plain:true;
+                                    active:root.highlighted-target==i || (root.highlighted-target<0 && (ScheduleData.live ? target.name==ScheduleData.selected-name : root.target-index==i)); plain:true;
                                     horizontal-stretch:1;
                                     activated => { root.select-target(i); }
                                 }
@@ -413,8 +473,8 @@ export component SchedulePage inherits Rectangle {
                                 }
                             }
                         }
-                        if !(root.matches(0)||root.matches(1)||root.matches(2)||root.matches(3)||root.matches(4)||root.matches(5)||root.matches(6)): Text {
-                            height:30px; text:"Нет совпадений"; color:Theme.muted; font-size:12px;
+                        if ScheduleData.live ? !ScheduleData.search-status.is-empty : !(root.matches(0)||root.matches(1)||root.matches(2)||root.matches(3)||root.matches(4)||root.matches(5)||root.matches(6)): Text {
+                            height:30px; text:ScheduleData.live ? ScheduleData.search-status : "Нет совпадений"; color:Theme.muted; font-size:12px;
                         }
                     }
                 }
