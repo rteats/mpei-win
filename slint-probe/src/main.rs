@@ -44,8 +44,25 @@ fn set_week(ui: &MainWindow, date: NaiveDate) {
     if ui.global::<ScheduleData>().get_live() { ui.global::<ScheduleData>().invoke_load(); }
 }
 
+#[cfg(windows)]
+fn system_dark()->bool{
+    use windows_sys::Win32::System::Registry::{RegGetValueW,HKEY_CURRENT_USER,RRF_RT_REG_DWORD};
+    let key="Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\0".encode_utf16().collect::<Vec<_>>();
+    let name="AppsUseLightTheme\0".encode_utf16().collect::<Vec<_>>();
+    let mut light=1u32;let mut len=4u32;
+    let status=unsafe{RegGetValueW(HKEY_CURRENT_USER,key.as_ptr(),name.as_ptr(),RRF_RT_REG_DWORD,std::ptr::null_mut(),(&mut light as *mut u32).cast(),&mut len)};
+    status==0&&light==0
+}
+#[cfg(not(windows))]
+fn system_dark()->bool{false}
 fn main() -> Result<(), slint::PlatformError> {
     let ui = MainWindow::new()?;
+    ui.global::<Theme>().set_system_dark(system_dark());
+    let _theme_timer=slint::Timer::default();
+    let theme_weak=ui.as_weak();
+    _theme_timer.start(slint::TimerMode::Repeated,std::time::Duration::from_secs(1),move||{
+        if let Some(ui)=theme_weak.upgrade(){let theme=ui.global::<Theme>();let dark=system_dark();if theme.get_system_dark()!=dark{theme.set_system_dark(dark);}}
+    });
     let demo = std::env::args().any(|a| a == "--demo") || cfg!(feature="live-preview");
     if demo { bars_demo::init(&ui); }
     calendar_demo::init(&ui);

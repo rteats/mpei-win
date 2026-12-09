@@ -24,6 +24,11 @@ fn weight(s:&str)->i32 {
 fn week_number(s:&str)->i32 {
     let v=s.trim().to_lowercase();
     let v=v.strip_prefix("неделя ").unwrap_or(&v).trim_end_matches(" нед.").trim_end_matches(" неделя").trim();
+    let v=if let Some((number,range))=v.split_once(" ("){
+        let Some((start,end))=range.strip_suffix(')').and_then(|r|r.split_once('-')) else{return 0;};
+        if chrono::NaiveDate::parse_from_str(start,"%d.%m.%y").is_err()||chrono::NaiveDate::parse_from_str(end,"%d.%m.%y").is_err(){return 0;}
+        number
+    }else{v};
     v.parse::<i32>().ok().filter(|n|(1..=53).contains(n)).unwrap_or(0)
 }
 pub(crate) fn weekly_cell(s:&str)->WeeklyCell {
@@ -78,7 +83,7 @@ fn detail(ui:&MainWindow,subjects:&[Subject],plans:&[Vec<i32>],idx:i32){
     let sum=weighted_sum(s,p);g.set_forecast(if ok{format!("{},{:02}",sum/100,sum%100).into()}else{"—".into()});g.set_target_met(ok&&sum>=420);
     g.set_activities(model(s.activities.iter().zip(p).map(|(a,p)|ControlActivity{name:a.name.clone().into(),week:a.week,weight:a.weight,mark:a.mark,planned:if ok&&a.actual.is_empty(){*p}else{0},actual_text:a.actual.clone().into(),weight_text:a.weight_text.clone().into()}).collect()));
 }
-fn weekly(data:&[Vec<String>])->(Vec<String>,Vec<WeeklyRow>){
+fn weekly(data:&[Vec<String>],subjects:&[Subject])->(Vec<String>,Vec<WeeklyRow>){
     let Some(header)=data.first() else{return(vec![],vec![]);};
     let mut columns=vec![];
     let mut skip=1;
@@ -90,9 +95,35 @@ fn weekly(data:&[Vec<String>])->(Vec<String>,Vec<WeeklyRow>){
         columns.extend(header.iter().skip(i+1).cloned());skip=2;
     }else if header.len()>1 {columns.extend(header.iter().skip(1).cloned());}
     let rows=data.iter().skip(skip).filter(|r|r.len()==columns.len()+1&&!r[0].is_empty()).map(|r|WeeklyRow{
-        name:r[0].clone().into(),marks:model(r.iter().skip(1).map(|v|weekly_cell(v)).collect())
+        name:r[0].clone().into(),marks:model(r.iter().skip(1).zip(&columns).map(|(v,col)|{
+            if let Ok(week)=col.trim().parse::<i32>(){
+                let matches=subjects.iter().filter(|s|r[0]==s.name||r[0].strip_prefix(s.name.as_str()).is_some_and(|tail|tail.starts_with(" ("))).collect::<Vec<_>>();
+                return weekly_activity_cell(v,week,if matches.len()==1{Some(matches[0])}else{None});
+            }
+            weekly_cell(v)
+        }).collect())
     }).collect();
     (columns,rows)
+}
+// Verify weekly values against the detailed activity table instead of guessing
+// from the numeric range (pending activity numbers can also be 2, 3, 4 or 5).
+fn weekly_activity_cell(raw:&str,week:i32,subject:Option<&Subject>)->WeeklyCell{
+    use slint::Model;
+    let fallback=weekly_cell(raw);
+    let neutral=||WeeklyCell{tokens:model(fallback.tokens.iter().map(|mut t|{t.level=0;t}).collect())};
+    let Some(s)=subject else{return neutral();};
+    let expected=s.activities.iter().enumerate().filter(|(_,a)|a.week==week).map(|(i,a)|{
+        if a.actual.is_empty(){(format!("{}",i+1),true)}else{(a.actual.split_whitespace().next().unwrap_or("").to_owned(),false)}
+    }).collect::<Vec<_>>();
+    let mut actual=fallback.tokens.iter().map(|t|t.text.to_string()).collect::<Vec<_>>();
+    let mut check=expected.iter().map(|(v,_)|v.clone()).collect::<Vec<_>>();
+    actual.sort();check.sort();
+    if actual!=check{return neutral();}
+    let mut tokens=Vec::new();
+    for (v,pending) in expected{
+        for mut token in weekly_cell(&v).tokens.iter(){if pending{token.level=0;}tokens.push(token);}
+    }
+    WeeklyCell{tokens:model(tokens)}
 }
 fn attendance(rows:&[Vec<String>])->Vec<AttendanceRow>{
     rows.iter().skip(2).filter(|r|r.len()==7&&!r[0].trim().is_empty()).map(|r|AttendanceRow{name:r[0].clone().into(),classes:value(&r[1]).into(),missed:value(&r[2]).into(),excused:value(&r[3]).into(),percent:value(&r[4]).into(),planned:value(&r[5]).into(),plan_percent:value(&r[6]).into()}).collect()
@@ -105,8 +136,8 @@ pub fn apply(ui:&MainWindow,snapshot:BarsSnapshot){
     let subjects=Rc::new(snapshot.disciplines.iter().map(|(title,rows)|subject(title,rows)).collect::<Vec<_>>());
     let plans=Rc::new(RefCell::new(subjects.iter().map(recommend).collect::<Vec<_>>()));
     let g=ui.global::<BarsData>();g.set_profile(snapshot.profile.into());g.set_semester(snapshot.semester.into());
-    g.set_disciplines(model(subjects.iter().map(|s|Discipline{name:s.name.clone().into(),assessment:s.assessment.clone().into(),teacher:s.teacher.clone().into(),marks:model(s.activities.iter().filter_map(|a|(a.mark>0).then_some(a.mark)).collect()),score:s.score.clone().into(),final_mark:s.final_mark.clone().into()}).collect()));
-    let (columns,rows)=weekly(&snapshot.weekly);
+    g.set_disciplines(model(subjects.iter().map(|s|Discipline{name:s.name.clone().into(),assessment:s.assessment.clone().into(),teacher:s.teacher.clone().into(),marks:model(s.activities.iter().map(|a|a.mark).collect()),score:s.score.clone().into(),final_mark:s.final_mark.clone().into()}).collect()));
+    let (columns,rows)=weekly(&snapshot.weekly,&subjects);
     use slint::Model;
     let mut width=34; for r in &rows { for c in r.marks.iter() { width=width.max(c.tokens.iter().map(|t|t.units+2).sum::<i32>()+4); } }
     g.set_week_cell_width(width);
@@ -135,9 +166,19 @@ mod tests{
         assert_eq!(c.tokens.iter().map(|t|t.level).collect::<Vec<_>>(),vec![3,1,2,0]);
         assert_eq!(weekly_cell("—").tokens.row_count(),0);
     }
+    #[test]fn pending_numbers_are_not_grades(){
+        use slint::Model;
+        let s=subject("Тест, Иванов, Экзамен, 2026",&[
+            vec!["1. First".into(),"20".into(),"12 (16.11.26-22.11.26)".into(),"5 (18.11.26)".into()],
+            vec!["2. Second".into(),"80".into(),"12 (16.11.26-22.11.26)".into(),"".into()]
+        ]);
+        let c=weekly_activity_cell("5 2",12,Some(&s));
+        assert_eq!(c.tokens.iter().map(|t|t.level).collect::<Vec<_>>(),vec![3,0]);
+        assert_eq!(weekly_activity_cell("2",12,None).tokens.row_data(0).unwrap().level,0);
+    }
     #[test]fn real_report_does_not_invent_marks(){
         let rows=vec![vec!["Лабораторная".into(),"20%".into(),"2".into(),"5 (07.12.2026)".into()],vec!["Работа".into(),"80%".into(),"3".into(),"".into()]];
         let s=subject("Математика, Иванов, Экзамен, 2026",&rows);
-        assert!(eligible(&s));assert_eq!(s.activities[0].mark,5);assert_eq!(recommend(&s),vec![0,4]);assert_eq!(grade("4,5"),0);assert_eq!(week_number("12 нед."),12);assert_eq!(week_number("08.12.2026"),0);
+        assert!(eligible(&s));assert_eq!(s.activities[0].mark,5);assert_eq!(recommend(&s),vec![0,4]);assert_eq!(grade("4,5"),0);assert_eq!(week_number("12 нед."),12);assert_eq!(week_number("5 (28.09.26-04.10.26)"),5);assert_eq!(week_number("08.12.2026"),0);
     }
 }

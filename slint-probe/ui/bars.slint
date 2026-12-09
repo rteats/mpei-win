@@ -167,7 +167,7 @@ component WeeklyReport inherits Rectangle {
                         for token in mark.tokens: Rectangle {
                             width:token.units*1px;height:20px;border-radius:3px;
                             background:token.level==3?Theme.good-bg:token.level==2?Theme.warn-bg:token.level==1?Theme.bad-bg:transparent;
-                            Text {text:token.text;color:token.level==3?Theme.good-text:token.level==2?Theme.warn-text:token.level==1?Theme.bad-text:Theme.text;font-size:12px;horizontal-alignment:center;vertical-alignment:center;overflow:elide;}
+                            Text {text:token.text;color:token.level==3?Theme.good-text:token.level==2?Theme.warn-text:token.level==1?Theme.bad-text:Theme.faint;font-size:12px;horizontal-alignment:center;vertical-alignment:center;overflow:elide;}
                         }
                     }
                 }
