@@ -1,11 +1,11 @@
 import { ScrollView, ComboBox } from "std-widgets.slint";
-import { Theme, DemoSession, AccountData } from "theme.slint";
+import { Theme, DemoSession, AccountData, Preferences } from "theme.slint";
 import { Icon } from "icon.slint";
 import { BarsData } from "bars-data.slint";
 import { Heading, ToolButton, GradeChip, Rule, SignedOut, DragDivider } from "widgets.slint";
 
 component DisciplineList inherits Rectangle {
-    property <length> grade-width:max(100px,BarsData.max-grade-chips*23px+8px);
+    property <length> grade-width:Preferences.bars-grade-width>0px?Preferences.bars-grade-width:max(100px,BarsData.max-grade-chips*23px+8px);
     background: Theme.table;
     sc := ScrollView {
         width:100%; height:100%;
@@ -48,7 +48,7 @@ component DisciplineList inherits Rectangle {
                 Tooltip { text:@markdown("\{subject.name}"); }
             }
             DragDivider { x:parent.grade-x - 4px; y:0px; width:8px;height:28px;
-                dragged-at(pos)=>{root.grade-width=max(72px,min(parent.width - 210px,parent.width - 96px - (pos - parent.absolute-position.x)));}
+                dragged-at(pos)=>{Preferences.bars-grade-width=max(72px,min(parent.width - 210px,parent.width - 96px - (pos - parent.absolute-position.x)));}
             }
         }
     }
@@ -232,7 +232,7 @@ export component BarsPage inherits Rectangle {
     background:Theme.canvas;
     property <int> tab:0;
     property <bool> split:root.width>=775px;
-    property <float> list-share:0.47;
+    property <float> list-share:Preferences.bars-list-share;
     property <bool> detail-visible:BarsData.selected-index>=0 && root.tab==0;
     property <bool> show-profile:false;
     out property <bool> modal-open: root.show-profile && DemoSession.bars-connected;
@@ -271,7 +271,7 @@ export component BarsPage inherits Rectangle {
                 narrow:!root.split;visible:root.detail-visible;
             }
             if root.detail-visible&&root.split: DragDivider {x:parent.list-width;y:0px;width:8px;height:100%;
-                dragged-at(pos)=>{root.list-share=max(305px,min(parent.width - 345px,pos - parent.absolute-position.x))/parent.width;}
+                dragged-at(pos)=>{Preferences.bars-list-share=max(305px,min(parent.width - 345px,pos - parent.absolute-position.x))/parent.width;}
             }
             WeeklyReport {width:100%;height:100%;visible:root.tab==1;}
             AttendanceReport {width:100%;height:100%;visible:root.tab==2;}

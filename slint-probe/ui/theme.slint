@@ -35,6 +35,15 @@ export global Theme {
     }
 }
 
+// Non-sensitive desktop preferences; the Rust host persists them in live mode.
+export global Preferences {
+    in-out property <int> page:0;
+    in-out property <length> mail-folder-width:142px;
+    in-out property <length> mail-list-width:260px;
+    in-out property <float> bars-list-share:0.47;
+    // Zero retains the automatic width based on the number of grade chips.
+    in-out property <length> bars-grade-width:0px;
+}
 export global DemoSession {
     in-out property <bool> bars-connected: true;
     in-out property <bool> mail-connected: true;

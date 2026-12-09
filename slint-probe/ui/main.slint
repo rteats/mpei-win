@@ -1,4 +1,4 @@
-import { Theme, DemoSession, AccountData } from "theme.slint";
+import { Theme, DemoSession, AccountData, Preferences } from "theme.slint";
 import { ToolButton } from "widgets.slint";
 import { SchedulePage, WeekDay } from "schedule.slint";
 import { BarsPage } from "bars.slint";
@@ -6,7 +6,7 @@ import { MailPage } from "mail.slint";
 import { AuthDialog } from "auth.slint";
 import { SettingsPage } from "settings.slint";
 export { WeekDay }
-export { Theme, DemoSession, AccountData }
+export { Theme, DemoSession, AccountData, Preferences }
 export { MailData, Folder, Message, MailAttachment } from "mail.slint";
 export { ScheduleData, Target, Slot, Lesson, ScheduleRow, ScheduleCell } from "schedule.slint";
 export { CalendarData, CalendarDay } from "calendar.slint";
@@ -31,7 +31,7 @@ export component MainWindow inherits Window {
     callback shift-week(int);
     callback jump-today();
     callback choose-date(int,int,int);
-    property <int> active-page:0;
+    property <int> active-page:Preferences.page;
     property <bool> modal-open: root.active-page==0 ? schedule.modal-open : root.active-page==1 ? bars.modal-open : root.active-page==2 ? mail.modal-open : settings.modal-open;
     function dismiss-popup() {
         if (root.active-page==0) { schedule.dismiss-popup(); }
@@ -41,7 +41,7 @@ export component MainWindow inherits Window {
     }
     function navigate(page: int) {
         root.dismiss-popup();
-        root.active-page=page;
+        Preferences.page=page;
     }
     property <bool> system-theme-dark: Theme.system-dark;
     changed system-theme-dark => { if(Theme.mode==0){Theme.set-mode(0);} }

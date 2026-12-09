@@ -372,7 +372,7 @@ fn move_request(message:&Message,source:&Folder,dest:&Folder)->Result<(&'static 
     // LastDeliveryTime was supplied by FindConversation, not the local clock.
     // Avoid including messages that arrive after the displayed conversation.
     let date=chrono::DateTime::parse_from_rfc3339(&message.date)
-        .map(|v|v.to_rfc3339_opts(chrono::SecondsFormat::Millis,true))
+        .map(|v|v.with_timezone(&chrono::Utc).to_rfc3339_opts(chrono::SecondsFormat::Millis,true))
         .or_else(|_|{
             let raw=message.date.strip_prefix("/Date(").ok_or(())?;
             let first=raw.split(['+','-',')']).next().ok_or(())?;

@@ -1,5 +1,5 @@
 import { LineEdit, TextEdit, ScrollView, ComboBox } from "std-widgets.slint";
-import { Theme, DemoSession, AccountData } from "theme.slint";
+import { Theme, DemoSession, AccountData, Preferences } from "theme.slint";
 import { ToolButton, Heading, Rule, SignedOut, DragDivider } from "widgets.slint";
 import { Icon } from "icon.slint";
 
@@ -83,8 +83,8 @@ export component MailPage inherits Rectangle {
     background: Theme.canvas;
     property <bool> three-pane: root.width >= 840px;
     property <bool> split: root.width >= 570px;
-    property <length> folder-width-pref:142px;
-    property <length> list-width-pref:260px;
+    property <length> folder-width-pref:Preferences.mail-folder-width;
+    property <length> list-width-pref:Preferences.mail-list-width;
     property <bool> reader-open: false;
     property <bool> composing: false;
     property <bool> move-open:false;
@@ -346,10 +346,10 @@ export component MailPage inherits Rectangle {
                 }
             }
             if root.three-pane: DragDivider {x:content.folders-width - 4px;y:0px;width:8px;height:100%;
-                dragged-at(pos)=>{root.folder-width-pref=max(110px,min(content.width - 440px,pos - content.absolute-position.x));}
+                dragged-at(pos)=>{Preferences.mail-folder-width=max(110px,min(content.width - 440px,pos - content.absolute-position.x));}
             }
             if root.split: DragDivider {x:content.reader-x - 6px;y:0px;width:8px;height:100%;
-                dragged-at(pos)=>{root.list-width-pref=max(195px,min(content.width - content.folders-width - 235px,pos - content.absolute-position.x - content.folders-width));}
+                dragged-at(pos)=>{Preferences.mail-list-width=max(195px,min(content.width - content.folders-width - 235px,pos - content.absolute-position.x - content.folders-width));}
             }
         }
     }

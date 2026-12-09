@@ -7,6 +7,7 @@ mod calendar_demo;
 mod schedule_live;
 mod bars_live;
 mod accounts_live;
+mod preferences;
 
 const WEEKDAYS: [&str; 6] = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
 
@@ -64,6 +65,7 @@ fn main() -> Result<(), slint::PlatformError> {
         if let Some(ui)=theme_weak.upgrade(){let theme=ui.global::<Theme>();let dark=system_dark();if theme.get_system_dark()!=dark{theme.set_system_dark(dark);}}
     });
     let demo = std::env::args().any(|a| a == "--demo") || cfg!(feature="live-preview");
+    let _preferences=if demo{None}else{Some(preferences::init(&ui))};
     if demo { bars_demo::init(&ui); }
     calendar_demo::init(&ui);
     set_week(&ui, Local::now().date_naive());
