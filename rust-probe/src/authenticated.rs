@@ -319,6 +319,53 @@ fn send_request(to:&str,cc:&str,bcc:&str,subject:&str,body:&str)->Result<Value>{
     let html=format!("<div>{}</div>",body.replace('&',"&amp;").replace('<',"&lt;").replace('>',"&gt;").replace("\r\n","\n").replace('\r',"\n").replace('\n',"<br>"));
     Ok(json!({"__type":"CreateItemRequest:#Exchange","Items":[{"__type":"Message:#Exchange","Subject":subject,"Body":{"__type":"BodyContentType:#Exchange","BodyType":"HTML","Value":html},"Importance":"Normal","From":null,"ToRecipients":mailboxes(to),"CcRecipients":mailboxes(cc),"BccRecipients":mailboxes(bcc),"Sensitivity":"Normal","IsDeliveryReceiptRequested":false,"IsReadReceiptRequested":false}],"ClientSupportsIrm":true,"OutboundCharset":"AutoDetect","MessageDisposition":"SendAndSaveCopy","ComposeOperation":"newMail"}))
 }
+pub const MAX_OUTGOING_FILE:usize=10*1024*1024;
+pub const MAX_OUTGOING_TOTAL:usize=18*1024*1024;
+pub const MAX_OUTGOING_COUNT:usize=8;
+pub struct OutgoingFile{pub name:String,pub bytes:Vec<u8>}
+fn attachment_request(id:&str,key:&str,file:&OutgoingFile)->Value{
+    use base64::{Engine as _,engine::general_purpose::STANDARD};
+    json!({"__type":"CreateAttachmentRequest:#Exchange","ParentItemId":{"__type":"ItemId:#Exchange","Id":id,"ChangeKey":key},"Attachments":[{"__type":"FileAttachment:#Exchange","Content":STANDARD.encode(&file.bytes),"IsContactPhoto":false,"ContentType":"application/octet-stream","IsInline":false,"Name":file.name,"Size":file.bytes.len()}],"RequireImageType":false,"IncludeContentIdInResponse":false,"ClientSupportsIrm":true,"CancellationId":null})
+}
+fn set_field(name:&str,value:Value)->Value{
+    let mut item=json!({"__type":"Message:#Exchange"});item[name]=value;
+    json!({"__type":"SetItemField:#Exchange","Path":{"__type":"PropertyUri:#Exchange","FieldURI":name},"Item":item})
+}
+fn draft_send_request(id:&str,key:&str,create:&Value)->Value{
+    let mut updates=vec![
+        json!({"__type":"DeleteItemField:#Exchange","Path":{"__type":"ExtendedPropertyUri:#Exchange","PropertyId":35356,"DistinguishedPropertySetId":"Sharing","PropertyType":"CLSID"}}),
+        json!({"__type":"DeleteItemField:#Exchange","Path":{"__type":"PropertyUri:#Exchange","FieldURI":"From"}})
+    ];
+    for field in ["CcRecipients","BccRecipients","ToRecipients","IsReadReceiptRequested","IsDeliveryReceiptRequested","Subject","Importance","Body","Sensitivity"]{
+        updates.push(set_field(field,create["Items"][0][field].clone()));
+    }
+    json!({"__type":"UpdateItemRequest:#Exchange","ItemChanges":[{"__type":"ItemChange:#Exchange","Updates":updates,"ItemId":{"__type":"ItemId:#Exchange","Id":id,"ChangeKey":key}}],"ConflictResolution":"AlwaysOverwrite","ClientSupportsIrm":true,"SendCalendarInvitationsOrCancellations":"SendToNone","MessageDisposition":"SendAndSaveCopy","SuppressReadReceipts":false,"ComposeOperation":"newMail","OutboundCharset":"AutoDetect","PromoteInlineAttachments":false,"SendOnNotFoundError":false,"InternetMessageId":format!("<{}@mpei.ru>",uuid::Uuid::new_v4())})
+}
+fn validate_files(files:&[OutgoingFile])->Result<()>{
+    if files.len()>MAX_OUTGOING_COUNT||files.iter().any(|f|f.name.trim().is_empty()||f.bytes.len()>MAX_OUTGOING_FILE)||files.iter().map(|f|f.bytes.len()).sum::<usize>()>MAX_OUTGOING_TOTAL{return Err("Attachment limit: 8 files, 10 MiB each, 18 MiB total.".into());}
+    Ok(())
+}
+pub fn send_with_files(account:&str,to:&str,cc:&str,bcc:&str,subject:&str,body:&str,files:Vec<OutgoingFile>)->Result<()>{
+    validate_files(&files)?;
+    if files.is_empty(){return send_text(account,to,cc,bcc,subject,body);}
+    let mut create=send_request(to,cc,bcc,subject,body)?;
+    create["MessageDisposition"]=json!("SaveOnly");
+    let (mut probe,identity)=account_probe(account)?;
+    // No retries after the first write. A partial failure may leave a server draft.
+    let r=mail::service(&mut probe,"CreateItem",create.clone()).map_err(|_|"Draft creation not confirmed. Check Drafts before trying again.")?;
+    let item=&confirmed(&r)?["Items"][0]["ItemId"];
+    let id=txt(&item["Id"]);let mut key=txt(&item["ChangeKey"]);
+    if id.is_empty()||key.is_empty(){return Err("Draft created without a usable ID or change key. Check Drafts.".into());}
+    for file in &files{
+        let r=mail::service(&mut probe,"CreateAttachment",attachment_request(&id,&key,file)).map_err(|_|"Attachment upload interrupted. Message not sent; check Drafts.")?;
+        let attached=confirmed(&r).map_err(|_|"Attachment upload not confirmed. Message not sent; check Drafts.")?;
+        key=txt(&attached["Attachments"][0]["AttachmentId"]["RootItemChangeKey"]);
+        if key.is_empty(){return Err("Attachment change key missing. Message not sent; check Drafts.".into());}
+    }
+    let r=mail::service(&mut probe,"UpdateItem",draft_send_request(&id,&key,&create)).map_err(|_|"Send outcome unknown. Check Sent Items and Drafts before sending again.")?;
+    confirmed(&r).map_err(|_|"Send not confirmed. Check Sent Items and Drafts before sending again.")?;
+    let _=save_mail(&probe,&identity);Ok(())
+}
 pub fn send_text(account:&str,to:&str,cc:&str,bcc:&str,subject:&str,body:&str)->Result<()>{
     let req=send_request(to,cc,bcc,subject,body)?;
     let (mut probe,id)=account_probe(account)?;
@@ -339,6 +386,20 @@ mod tests {
         assert!(!mail_session_expired("HTTP 429: rate limited"));
         assert!(!mail_session_expired("Saved session belongs to another mailbox."));
         assert!(!mail_session_expired("HTTP 500; stopped."));
+    }
+    #[test] fn attachment_send_schema_matches_android(){
+        let mut create=send_request("one@example.org","","","Test","body").unwrap();
+        create["MessageDisposition"]=json!("SaveOnly");
+        let file=OutgoingFile{name:"a.txt".into(),bytes:b"abc".to_vec()};
+        let req=attachment_request("draft","key",&file);
+        assert_eq!(req["Attachments"][0]["Content"],"YWJj");
+        assert_eq!(req["ParentItemId"]["ChangeKey"],"key");
+        assert!(validate_files(&[file]).is_ok());
+        let send=draft_send_request("draft","updated",&create);
+        assert_eq!(send["ItemChanges"][0]["ItemId"]["ChangeKey"],"updated");
+        assert_eq!(send["MessageDisposition"],"SendAndSaveCopy");
+        assert_eq!(send["SendOnNotFoundError"],false);
+        assert_eq!(send["ItemChanges"][0]["Updates"].as_array().unwrap().len(),11);
     }
     #[test] fn compose_matches_android_and_escapes_text(){
         let r=send_request("one@example.org;two@example.org","","","Test","<x>&\nnext").unwrap();

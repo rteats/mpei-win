@@ -101,6 +101,7 @@ impl Probe {
                 if bars::student_id(&url)?.is_some_and(|s| s != *expected) { return Err("Student identity changed; stopped.".into()); }
             }
             let mut req = self.client.request(method.clone(), url.clone());
+            if matches!(stage,"CreateItem"|"CreateAttachment"|"UpdateItem"){req=req.timeout(Duration::from_secs(90));}
             for (name, value) in &opt.headers { req = req.header(name.as_str(), value.as_str()); }
             let cookie = self.cookies.get_request_values(&url).map(|(n,v)| format!("{n}={v}")).collect::<Vec<_>>().join("; ");
             if !cookie.is_empty() {

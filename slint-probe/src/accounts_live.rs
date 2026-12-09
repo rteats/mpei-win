@@ -11,9 +11,46 @@ type AuthChannel = Rc<RefCell<Option<Sender<Reply>>>>;
 #[derive(Default)]
 struct MailState {
     identity:String, folders:Vec<backend::Folder>,messages:Vec<backend::Message>,
-    folder:usize,total:u64,attachments:Vec<backend::Attachment>,
+    folder:usize,total:u64,attachments:Vec<backend::Attachment>,draft_files:Vec<DraftFile>,
 }
 type MailStateRef=Rc<RefCell<MailState>>;
+#[derive(Clone)]
+enum DraftFile{Local(std::path::PathBuf),Forward(backend::Attachment)}
+impl DraftFile{
+    fn name(&self)->String{match self{Self::Local(p)=>p.file_name().unwrap_or_default().to_string_lossy().into_owned(),Self::Forward(a)=>a.name.clone()}}
+    fn size(&self)->Option<u64>{match self{Self::Local(p)=>std::fs::metadata(p).ok().filter(|m|m.is_file()).map(|m|m.len()),Self::Forward(a)=>Some(a.size)}}
+}
+fn render_draft_files(ui:&MainWindow,state:&MailState){
+    ui.global::<MailData>().set_draft_files(model(state.draft_files.iter().map(|f|f.name().into()).collect::<Vec<slint::SharedString>>()));
+}
+fn check_draft_files(files:&[DraftFile])->Result<()>{
+    if files.len()>backend::MAX_OUTGOING_COUNT{return Err("Максимум 8 вложений".into());}
+    let mut total=0u64;
+    for file in files{
+        let size=file.size().ok_or("Файл недоступен")?;
+        if size>backend::MAX_OUTGOING_FILE as u64{return Err("Вложение больше 10 МиБ".into());}
+        total+=size;
+    }
+    if total>backend::MAX_OUTGOING_TOTAL as u64{return Err("Вложения больше 18 МиБ суммарно".into());}
+    Ok(())
+}
+fn load_draft_files(account:&str,files:&[DraftFile])->Result<Vec<backend::OutgoingFile>>{
+    use std::io::Read;
+    check_draft_files(files)?;
+    let mut result=Vec::new();let mut total=0;
+    for file in files{
+        let bytes=match file{
+            DraftFile::Local(path)=>{
+                let mut bytes=Vec::new();std::fs::File::open(path).map_err(|_|"Файл недоступен")?.take(backend::MAX_OUTGOING_FILE as u64+1).read_to_end(&mut bytes).map_err(|_|"Не удалось прочитать файл")?;bytes
+            }
+            DraftFile::Forward(a)=>backend::download_attachment(account,a)?,
+        };
+        total+=bytes.len();
+        if bytes.len()>backend::MAX_OUTGOING_FILE||total>backend::MAX_OUTGOING_TOTAL{return Err("Превышен размер вложений".into());}
+        result.push(backend::OutgoingFile{name:file.name(),bytes});
+    }
+    Ok(result)
+}
 
 struct GuiPrompt { weak:slint::Weak<MainWindow>, rx:Receiver<Reply>, use_saved:bool, candidate:Option<(String,String,bool)> }
 impl GuiPrompt {
@@ -95,7 +132,7 @@ fn render_mail(ui:&MainWindow,state:&MailState,reset:bool){
     }
 }
 fn clear_mail(ui:&MainWindow,state:&MailStateRef){
-    *state.borrow_mut()=MailState::default();render_mail(ui,&state.borrow(),true);
+    *state.borrow_mut()=MailState::default();render_mail(ui,&state.borrow(),true);render_draft_files(ui,&state.borrow());let g=ui.global::<MailData>();g.set_sent_revision(g.get_sent_revision().wrapping_add(1));
 }
 enum Data{Bars(backend::BarsSnapshot),Mail(backend::Mailbox)}
 fn apply_data(ui:&MainWindow,s:Service,result:Result<Data>,mail:&MailStateRef){
@@ -105,7 +142,7 @@ fn apply_data(ui:&MainWindow,s:Service,result:Result<Data>,mail:&MailStateRef){
             crate::bars_live::apply(ui,snapshot);set_connected(ui,s,true);set_cached(ui,s,false);set_needs_auth(ui,s,false);set_status(ui,s,"Подключён · HTTP".into());
         }
         Ok(Data::Mail(data))=>{
-            let mut state=mail.borrow_mut();*state=MailState{identity:data.identity,folders:data.folders,messages:data.messages,folder:0,total:data.total,attachments:vec![]};
+            let mut state=mail.borrow_mut();let same=state.identity==data.identity;let draft_files=if same{std::mem::take(&mut state.draft_files)}else{vec![]};*state=MailState{identity:data.identity,folders:data.folders,messages:data.messages,folder:0,total:data.total,attachments:vec![],draft_files};render_draft_files(ui,&state);if !same{let g=ui.global::<MailData>();g.set_sent_revision(g.get_sent_revision().wrapping_add(1));}
             render_mail(ui,&state,true);set_connected(ui,s,true);set_cached(ui,s,false);set_needs_auth(ui,s,false);set_status(ui,s,"Подключена · HTTP".into());
         }
         Err(error)=>{
@@ -275,9 +312,34 @@ pub fn init(ui:&MainWindow)->slint::Timer{
     let (weak,m,t)=(ui.as_weak(),mail.clone(),tx.clone());
     ui.global::<MailData>().on_send_text(move|to,cc,bcc,subject,body|{
         let Some(ui)=weak.upgrade()else{return;};if busy(&ui,Service::Mail)||needs_auth(&ui,Service::Mail)||!connected(&ui,Service::Mail){return;}
-        let account=m.borrow().identity.clone();set_busy(&ui,Service::Mail,true);let t=t.clone();
+        let state=m.borrow();let account=state.identity.clone();let files=state.draft_files.clone();drop(state);set_busy(&ui,Service::Mail,true);ui.global::<MailData>().set_sending(true);let t=t.clone();
         let (to,cc,bcc,subject,body)=(to.to_string(),cc.to_string(),bcc.to_string(),subject.to_string(),body.to_string());
-        std::thread::spawn(move||{let _=t.send(Completed::Send(backend::send_text(&account,&to,&cc,&bcc,&subject,&body)));});
+        std::thread::spawn(move||{let result=load_draft_files(&account,&files).and_then(|files|backend::send_with_files(&account,&to,&cc,&bcc,&subject,&body,files));let _=t.send(Completed::Send(result));});
+    });
+    let (weak,m)=(ui.as_weak(),mail.clone());
+    ui.global::<MailData>().on_add_files(move||{
+        let Some(ui)=weak.upgrade()else{return;};if busy(&ui,Service::Mail){return;}
+        #[cfg(windows)] {
+            if let Some(paths)=rfd::FileDialog::new().pick_files(){
+                let mut state=m.borrow_mut();let mut files=state.draft_files.clone();
+                for path in paths{if !files.iter().any(|f|matches!(f,DraftFile::Local(p) if p==&path)){files.push(DraftFile::Local(path));}}
+                match check_draft_files(&files){Ok(())=>{state.draft_files=files;render_draft_files(&ui,&state);},Err(e)=>notice(&ui,e)}
+            }
+        }
+        #[cfg(not(windows))] {let _=&m;notice(&ui,"Выбор файлов доступен в Windows".into());}
+    });
+    let (weak,m)=(ui.as_weak(),mail.clone());
+    ui.global::<MailData>().on_remove_file(move|i|{
+        let Some(ui)=weak.upgrade()else{return;};if busy(&ui,Service::Mail){return;}
+        let mut state=m.borrow_mut();if i>=0&&(i as usize)<state.draft_files.len(){state.draft_files.remove(i as usize);render_draft_files(&ui,&state);}
+    });
+    let (weak,m)=(ui.as_weak(),mail.clone());
+    ui.global::<MailData>().on_prepare_reply(move|forward|{
+        let Some(ui)=weak.upgrade()else{return false;};if busy(&ui,Service::Mail){return false;}
+        let mut state=m.borrow_mut();
+        let files=if forward{state.attachments.iter().cloned().map(DraftFile::Forward).collect()}else{vec![]};
+        if let Err(e)=check_draft_files(&files){notice(&ui,e);return false;}
+        state.draft_files=files;render_draft_files(&ui,&state);true
     });
     let (weak,m,a,poll_tx)=(ui.as_weak(),mail.clone(),auth.clone(),tx.clone());
     let mut last_mail=Instant::now();let mut was_busy=false;let mut backoff=Duration::ZERO;
@@ -336,8 +398,8 @@ pub fn init(ui:&MainWindow)->slint::Timer{
                     }
                 }
                 Completed::Send(result)=>{
-                    set_busy(&ui,Service::Mail,false);
-                    match result{Ok(())=>{let g=ui.global::<MailData>();g.set_sent_revision(g.get_sent_revision().wrapping_add(1));notice(&ui,"Письмо отправлено".into());},Err(e)=>notice(&ui,readable_error(&e))}
+                    set_busy(&ui,Service::Mail,false);ui.global::<MailData>().set_sending(false);
+                    match result{Ok(())=>{let mut state=m.borrow_mut();state.draft_files.clear();render_draft_files(&ui,&state);let g=ui.global::<MailData>();g.set_sent_revision(g.get_sent_revision().wrapping_add(1));notice(&ui,"Письмо отправлено".into());},Err(e)=>notice(&ui,readable_error(&e))}
                 }
                 Completed::Detail(result,has_cache)=>{
                     set_busy(&ui,Service::Mail,false);let g=ui.global::<MailData>();
@@ -357,7 +419,7 @@ pub fn init(ui:&MainWindow)->slint::Timer{
         }
     });
     if let Some(snapshot)=store::cached_bars(){crate::bars_live::apply(ui,snapshot);set_connected(ui,Service::Bars,true);set_cached(ui,Service::Bars,true);}
-    if let Some(data)=store::cached_mailbox(){let mut state=mail.borrow_mut();*state=MailState{identity:data.identity,folders:data.folders,messages:data.messages,folder:0,total:data.total,attachments:vec![]};render_mail(ui,&state,true);set_connected(ui,Service::Mail,true);set_cached(ui,Service::Mail,true);}
+    if let Some(data)=store::cached_mailbox(){let mut state=mail.borrow_mut();*state=MailState{identity:data.identity,folders:data.folders,messages:data.messages,folder:0,total:data.total,attachments:vec![],draft_files:vec![]};render_mail(ui,&state,true);set_connected(ui,Service::Mail,true);set_cached(ui,Service::Mail,true);}
     for s in [Service::Bars,Service::Mail]{update_remembered(ui,s);let saved=backend::saved(s);set_needs_auth(ui,s,!saved);if saved||(s==Service::Mail&&connected(ui,s)&&store::credentials(s).is_some()){start_account(ui,s,false,false,&auth,&tx);}else if connected(ui,s){set_status(ui,s,"Кэш · войдите снова".into());}}
     timer
 }
