@@ -104,16 +104,16 @@ fn recover_mail(expected:&str)->Result<(Probe,String)>{
 fn expected_mail_identity()->Result<String>{
     session::saved_identity(&session::path(Service::Mail)?).or_else(|_|store::cached_mailbox().map(|m|m.identity).ok_or_else(||"No saved Rust session; run login first.".into()))
 }
-fn open_mail(expected:&str)->Result<(Probe,String,bool)>{
+fn open_mail(expected:&str,verify_identity:bool)->Result<(Probe,String,bool)>{
     let result=(||{
         let (mut probe,id)=restore(Service::Mail)?;
         if id!=expected{return Err("Saved session belongs to another mailbox.".into());}
-        mail::verify(&mut probe,Some(expected)).map_err(|e|{
+        if verify_identity {mail::verify(&mut probe,Some(expected)).map_err(|e|{
             if e.contains("HTTP 403:")||e.contains("Authenticated mailbox identity missing")||e.contains("Unexpected JSON response"){
                 format!("Mail session expired: {e}")
             }else{e}
-        })?;
-        finish_mail(probe,id,Some(expected))
+        })?;}
+        probe.auth=None;Ok((probe,id))
     })();
     match result{
         Ok((p,id))=>Ok((p,id,false)),
@@ -123,10 +123,20 @@ fn open_mail(expected:&str)->Result<(Probe,String,bool)>{
 }
 // Only read-only operations can be replayed, and at most once.
 fn mail_read<T>(account:&str,mut work:impl FnMut(&mut Probe,&str)->Result<T>)->Result<T>{
-    let (mut probe,id,recovered)=open_mail(account)?;
+    mail_read_inner(account,false,&mut work)
+}
+fn mail_read_inner<T>(account:&str,verify_identity:bool,mut work:impl FnMut(&mut Probe,&str)->Result<T>)->Result<T>{
+    let (mut probe,id,recovered)=open_mail(account,verify_identity)?;
     match work(&mut probe,&id){
         Err(e) if !recovered&&mail_session_expired(&e)=>{
             let (mut probe,id)=recover_mail(account)?;work(&mut probe,&id)
+        }
+        // A 403 or non-JSON response may also be a permission or protocol
+        // error. Check identity only in this exceptional case; do not
+        // reauthenticate unless that check establishes an expired session.
+        Err(e) if !recovered&&(e.contains("HTTP 403:")||e.contains("Unexpected JSON response"))=>{
+            let (mut probe,id,recovered)=open_mail(account,true)?;
+            if recovered{work(&mut probe,&id)}else{Err(e)}
         }
         result=>result
     }
@@ -207,7 +217,7 @@ pub fn mailbox(prompt:Option<&mut dyn AuthPrompt>)->Result<Mailbox>{
         if let Ok(mut gate)=RECOVERY.lock(){*gate=RecoveryGate::default();}
         fetch(&mut probe,&id)
     }else{
-        let id=expected_mail_identity()?;mail_read(&id,fetch)
+        let id=expected_mail_identity()?;mail_read_inner(&id,true,fetch)
     }
 }
 pub struct FolderSearch{pub messages:Vec<Message>,pub scanned:u64,pub total:u64,pub complete:bool}
@@ -340,7 +350,7 @@ fn confirmed(response:&Value)->Result<&Value>{
     Ok(item)
 }
 fn account_probe(account:&str)->Result<(Probe,String)>{
-    let (probe,identity,_)=open_mail(account)?;Ok((probe,identity))
+    let (probe,identity,_)=open_mail(account,true)?;Ok((probe,identity))
 }
 pub fn download_attachment(account:&str,a:&Attachment)->Result<Vec<u8>>{
     use base64::{Engine as _,engine::general_purpose::STANDARD};

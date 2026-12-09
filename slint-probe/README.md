@@ -37,7 +37,7 @@ cargo run --manifest-path slint-probe/Cargo.toml
   password; MAX still requires explicit confirmation. MAX codes are never
   persisted. Saved cookies use the Rust HTTP probe paths.
 
-All network operations run outside the GUI event loop. Mail verifies its session before each request and can reconnect using the saved mail login and shared DPAPI password, once per expiry (at most once per minute). Failed automatic sign-in stops until explicit sign-in. Read operations may be replayed once; mailbox writes are never replayed. Inbox polling runs while the app is open, default every two minutes (1/2/5/15 minutes in Settings), preserving the reader and draft and backing off on network errors. Windows notifications and tray operation remain pending. Theme mode, polling interval, active page, resized BARS/Mail pane widths and normal window dimensions persist in local preferences.json. Demo/live-preview sessions do not read or modify those preferences. Failed requests report an error rather than showing demo records.
+All network operations run outside the GUI event loop. Mail verifies its identity at startup and before mutations; normal reads use the existing protected cookies directly and check identity on ambiguous authentication errors and can reconnect using the saved mail login and shared DPAPI password, once per expiry (at most once per minute). Failed automatic sign-in stops until explicit sign-in. Read operations may be replayed once; mailbox writes are never replayed. Inbox polling runs while the app is open, default every two minutes (1/2/5/15 minutes in Settings), preserving the reader and draft and backing off on network errors. Windows notifications and tray operation remain pending. Theme mode, polling interval, active page, resized BARS/Mail pane widths and normal window dimensions persist in local preferences.json. Demo/live-preview sessions do not read or modify those preferences. Failed requests report an error rather than showing demo records.
 The last successful BARS snapshot, cached mail folders/pages (up to 12 folders
 and 200 messages per folder) and up to 40 opened message bodies are kept in
 current-user Windows DPAPI-encrypted files in `%LOCALAPPDATA%\MPEI Lite\private`.
@@ -87,3 +87,5 @@ future-message rule, or automatic write retries. Confirmed moves invalidate the
 affected folder caches and refresh the source. The OWA JSON mapping is based on
 the documented Exchange conversation/move operations, not a captured Android
 request; live validation is pending.
+
+Mail folders can collapse to a 44px icon rail; the preference persists. The move picker is anchored to the reader toolbar and uses a scrollable folder list with explicit confirmation. Compose is a local action and remains available during mail reads, even when reauthentication is needed; sending still waits for the current network operation.

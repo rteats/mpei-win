@@ -176,7 +176,7 @@ fn apply_data(ui:&MainWindow,s:Service,result:Result<Data>,mail:&MailStateRef){
             let draft_files=if same{std::mem::take(&mut state.draft_files)}else{vec![]};
             let last_draft=if same{state.last_draft.take()}else{None};
             *state=MailState{identity:data.identity,folders:data.folders,messages:data.messages,folder:0,total:data.total,attachments:vec![],draft_files,search_active:false,last_draft};
-            if !same{restore_draft(ui,&mut state);}else{render_draft_files(ui,&state);}
+            if !same{restore_draft(ui,&mut state);let g=ui.global::<MailData>();g.set_sent_revision(g.get_sent_revision().wrapping_add(1));}else{render_draft_files(ui,&state);}
             render_mail(ui,&state,true);set_connected(ui,s,true);set_cached(ui,s,false);set_needs_auth(ui,s,false);set_status(ui,s,"Подключена · HTTP".into());
         }
         Err(error)=>{
@@ -416,7 +416,7 @@ pub fn init(ui:&MainWindow)->slint::Timer{
     });
     let (weak,m)=(ui.as_weak(),mail.clone());
     ui.global::<MailData>().on_add_files(move||{
-        let Some(ui)=weak.upgrade()else{return;};if busy(&ui,Service::Mail){return;}
+        let Some(ui)=weak.upgrade()else{return;};if ui.global::<MailData>().get_sending(){return;}
         #[cfg(windows)] {
             if let Some(paths)=rfd::FileDialog::new().pick_files(){
                 let mut state=m.borrow_mut();let mut files=state.draft_files.clone();
@@ -428,7 +428,7 @@ pub fn init(ui:&MainWindow)->slint::Timer{
     });
     let (weak,m)=(ui.as_weak(),mail.clone());
     ui.global::<MailData>().on_remove_file(move|i|{
-        let Some(ui)=weak.upgrade()else{return;};if busy(&ui,Service::Mail){return;}
+        let Some(ui)=weak.upgrade()else{return;};if ui.global::<MailData>().get_sending(){return;}
         let mut state=m.borrow_mut();if i>=0&&(i as usize)<state.draft_files.len(){state.draft_files.remove(i as usize);render_draft_files(&ui,&state);}
     });
     let (weak,m)=(ui.as_weak(),mail.clone());

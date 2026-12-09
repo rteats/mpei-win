@@ -1,4 +1,4 @@
-import { LineEdit, TextEdit, ScrollView, ComboBox } from "std-widgets.slint";
+import { LineEdit, TextEdit, ScrollView } from "std-widgets.slint";
 import { Theme, DemoSession, AccountData, Preferences } from "theme.slint";
 import { ToolButton, Heading, Rule, SignedOut, DragDivider } from "widgets.slint";
 import { Icon } from "icon.slint";
@@ -79,9 +79,27 @@ component MessageRow inherits Rectangle {
     hit := TouchArea { mouse-cursor: pointer; clicked => { root.activated(); } }
 }
 
+// Folder rows must fit their allocated width even when a name is long.
+component MailFolderRow inherits Rectangle {
+    in property <string> label;
+    in property <string> glyph;
+    in property <bool> compact:false;
+    in property <bool> active:false;
+    in property <bool> enabled:true;
+    callback activated();
+    height:30px;clip:true;border-radius:Theme.radius;
+    background:root.active?Theme.selected:hit.has-hover&&root.enabled?Theme.hover:transparent;
+    border-width:keys.has-focus?1px:0px;border-color:Theme.muted;
+    accessible-role:button;accessible-label:root.label;
+    accessible-action-default=>{if root.enabled{root.activated();}}
+    Icon{glyph:root.glyph;width:16px;height:16px;x:root.compact?(parent.width - self.width)/2:8px;y:(parent.height - self.height)/2;tint:root.active?Theme.text:Theme.muted;}
+    Text{visible:!root.compact;x:29px;y:0px;width:max(0px,parent.width - 35px);height:100%;text:root.label;color:Theme.text;vertical-alignment:center;overflow:elide;wrap:no-wrap;}
+    keys:=FocusScope{enabled:root.enabled;key-pressed(event)=>{if(event.text==Key.Return||event.text==" "){root.activated();return accept;}return reject;}hit:=TouchArea{enabled:root.enabled;mouse-cursor:pointer;clicked=>{root.activated();}}}
+    Tooltip{text:@markdown("\{root.label}");}
+}
 export component MailPage inherits Rectangle {
     background: Theme.canvas;
-    property <bool> three-pane: root.width >= 840px;
+    property <bool> three-pane: root.width >= (Preferences.mail-folders-collapsed?630px:840px);
     property <bool> split: root.width >= 570px;
     property <length> folder-width-pref:Preferences.mail-folder-width;
     property <length> list-width-pref:Preferences.mail-list-width;
@@ -94,8 +112,8 @@ export component MailPage inherits Rectangle {
     property <bool> folder-popup: false;
     property <bool> searching: false;
     property <bool> search-visible: root.searching && !root.composing && (root.split || !root.reader-open);
-    out property <bool> modal-open: root.folder-popup && !root.three-pane && (root.split || !root.reader-open) && !root.composing && DemoSession.mail-connected;
-    public function dismiss-popup() { root.folder-popup=false; }
+    out property <bool> modal-open: (root.move-open || (root.folder-popup && !root.three-pane && (root.split || !root.reader-open))) && !root.composing && DemoSession.mail-connected;
+    public function dismiss-popup() { root.folder-popup=false;root.move-open=false;root.move-target=-1; }
     changed three-pane => { root.dismiss-popup(); }
     changed split => { root.dismiss-popup(); }
     changed composing => { root.dismiss-popup(); }
@@ -105,7 +123,7 @@ export component MailPage inherits Rectangle {
     property <int> poll-revision: MailData.poll-revision;
     changed poll-revision => { if(AccountData.live){root.selected=MailData.poll-index;} }
     property <int> revision: MailData.revision;
-    changed revision => { if(AccountData.live){root.folder=MailData.folder;root.query="";root.selected=-1;root.reader-open=false;root.composing=false;root.folder-popup=false;root.move-open=false;root.move-target=-1;} }
+    changed revision => { if(AccountData.live){root.folder=MailData.folder;root.query="";root.selected=-1;root.reader-open=root.composing;root.folder-popup=false;root.move-open=false;root.move-target=-1;} }
     property <bool> read-first: false;
     property <bool> read-third: false;
     property <bool> show-copies: false;
@@ -167,7 +185,7 @@ export component MailPage inherits Rectangle {
             if AccountData.live && AccountData.mail-cached: Text{text:"Кэш";font-size:11px;color:Theme.muted;vertical-alignment:center;}
             Rectangle{horizontal-stretch:1;}
             ToolButton{glyph:"search";hint:"Поиск по папке";plain:true;enabled:!AccountData.mail-busy;active:root.searching;activated=>{root.dismiss-popup();if(MailData.search-active){MailData.exit-search();root.query="";root.searching=false;return;}if(!root.split&&root.reader-open){root.reader-open=false;root.composing=false;root.searching=true;}else{root.searching=!root.searching;if(!root.searching){root.query="";}}}}
-            ToolButton{glyph:"compose";label:root.width>=460px?"Написать":"";hint:"Написать письмо";enabled:!AccountData.live||(!AccountData.mail-busy&&!AccountData.mail-needs-auth&&DemoSession.mail-connected);activated=>{root.new-message();}}
+            ToolButton{glyph:"compose";label:root.width>=460px?"Написать":"";hint:"Написать письмо";enabled:!AccountData.live||(DemoSession.mail-connected&&!MailData.sending);activated=>{root.new-message();}}
             ToolButton{glyph:"refresh";hint:"Обновить почту";plain:true;enabled:!AccountData.mail-busy;activated=>{if(AccountData.live){AccountData.refresh(2);}else{DemoSession.notice="Почта обновлена (демо)";}}}
             ToolButton{glyph:"user";hint:"Учётная запись";plain:true;activated=>{DemoSession.notice=AccountData.live?AccountData.mail-status:"Демонстрационная учётная запись";}}
         }
@@ -179,21 +197,22 @@ export component MailPage inherits Rectangle {
         }
         content := Rectangle {
             x:0px;y:root.search-visible?70px:36px;width:parent.width;height:max(1px,parent.height - self.y);
-            property <length> folders-width:root.three-pane?max(110px,min(root.folder-width-pref,self.width - 440px)):0px;
+            property <length> folders-width:root.three-pane?(Preferences.mail-folders-collapsed?44px:max(110px,min(root.folder-width-pref,self.width - 440px))):0px;
             property <length> list-width:root.split?max(195px,min(root.list-width-pref,self.width - self.folders-width - 235px)):self.width;
             property <length> reader-x:root.split?self.folders-width+self.list-width+4px:0px;
             folder-pane := Rectangle {
-                x:0px;y:0px;width:content.folders-width;height:100%;visible:root.three-pane;
+                x:0px;y:0px;width:content.folders-width;height:100%;visible:root.three-pane;clip:true;
+                ToolButton{ x:3px;y:0px;width:max(28px,parent.width - 10px);glyph:Preferences.mail-folders-collapsed?"next":"prev";label:Preferences.mail-folders-collapsed?"":"Папки";hint:Preferences.mail-folders-collapsed?"Развернуть папки":"Свернуть папки";plain:true;activated=>{Preferences.mail-folders-collapsed=!Preferences.mail-folders-collapsed;}}
                 ScrollView {
-                    width:100%;height:100%;horizontal-scrollbar-policy:always-off;content-width:max(1px,content.folders-width - 12px);
+                    y:34px;width:100%;height:max(1px,parent.height - 34px);horizontal-scrollbar-policy:always-off;content-width:max(1px,content.folders-width - 8px);
                     VerticalLayout {
-                        padding-right:6px;spacing:2px;
-                        for f[i] in root.folders: ToolButton {
-                            width:max(1px,content.folders-width - 18px);height:30px;label:f.name;glyph:f.glyph;plain:true;active:root.folder==i;
-                            activated=>{root.select-folder(i);}
+                        padding-left:3px;padding-right:3px;spacing:2px;
+                        for f[i] in root.folders: MailFolderRow {
+                            width:max(1px,content.folders-width - 14px);label:f.name;glyph:f.glyph;compact:Preferences.mail-folders-collapsed;active:root.folder==i;
+                            enabled:!AccountData.mail-busy;activated=>{root.select-folder(i);}
                         }
                         Rectangle{vertical-stretch:1;}
-                        Text{text:AccountData.live?"HTTP":"Демо";font-size:11px;color:Theme.faint;}
+                        if !Preferences.mail-folders-collapsed: Text{text:AccountData.live?"HTTP":"Демо";font-size:11px;color:Theme.faint;}
                     }
                 }
             }
@@ -247,7 +266,7 @@ export component MailPage inherits Rectangle {
                         ToolButton{glyph:"reply";hint:"Ответить";enabled:!AccountData.live||(MailData.detail-ready&&!AccountData.mail-busy&&!AccountData.mail-needs-auth&&!MailData.reader-address.is-empty);plain:true;activated=>{root.reply-message(false);}}
                         ToolButton{glyph:"forward";hint:"Переслать письмо и вложения";enabled:!AccountData.live||(MailData.detail-ready&&!AccountData.mail-busy&&!AccountData.mail-needs-auth);plain:true;activated=>{root.reply-message(true);}}
                         if AccountData.live: ToolButton{glyph:"mail";hint:root.current.unread?"Отметить прочитанным":"Отметить непрочитанным";plain:true;enabled:MailData.can-mark&&!AccountData.mail-busy&&!AccountData.mail-needs-auth;activated=>{MailData.set-read(root.current.id,root.current.unread);}}
-                        if AccountData.live: ToolButton{glyph:"folder";hint:"Переместить письмо";plain:true;active:root.move-open;enabled:MailData.detail-ready&&!AccountData.mail-busy&&!AccountData.mail-needs-auth;activated=>{root.move-open=!root.move-open;root.move-target=-1;}}
+                        move-button := ToolButton{visible:AccountData.live;glyph:"folder";hint:"Переместить письмо";plain:true;active:root.move-open;enabled:MailData.detail-ready&&!AccountData.mail-busy&&!AccountData.mail-needs-auth;activated=>{root.folder-popup=false;root.move-open=!root.move-open;root.move-target=-1;}}
                         Rectangle{horizontal-stretch:1;}
                     }
                     Rule{y:36px;}
@@ -258,21 +277,6 @@ export component MailPage inherits Rectangle {
                             Text{text:root.current.sender+" · "+root.current.date;font-size:12px;color:Theme.text;wrap:word-wrap;}
                             Text{text:AccountData.live?MailData.reader-address:root.current.address;font-size:11px;color:Theme.muted;wrap:word-wrap;}
                             Rule{}
-                            if root.move-open && AccountData.live: VerticalLayout{
-                                spacing:4px;
-                                HorizontalLayout{
-                                    height:28px;spacing:4px;
-                                    if MailData.archive-index>=0&&MailData.archive-index!=root.folder: ToolButton{glyph:"archive";label:"В архив";hint:"Выбрать архив";enabled:!AccountData.mail-busy;activated=>{root.move-target=MailData.archive-index;}}
-                                    if MailData.trash-index>=0&&MailData.trash-index!=root.folder: ToolButton{glyph:"trash";label:"В удалённые";hint:"Выбрать корзину (без окончательного удаления)";enabled:!AccountData.mail-busy;activated=>{root.move-target=MailData.trash-index;}}
-                                    Rectangle{horizontal-stretch:1;}
-                                }
-                                HorizontalLayout{
-                                    height:28px;spacing:4px;
-                                    ComboBox{model:MailData.move-folders;current-index:root.move-target;horizontal-stretch:1;enabled:!AccountData.mail-busy;selected=>{root.move-target=self.current-index;}}
-                                    ToolButton{label:"Переместить";enabled:root.move-target>=0&&root.move-target!=root.folder&&!AccountData.mail-busy&&!AccountData.mail-needs-auth;activated=>{MailData.move-message(root.current.id,root.move-target);}}
-                                    ToolButton{glyph:"close";hint:"Отмена";plain:true;enabled:!AccountData.mail-busy;activated=>{root.move-open=false;root.move-target=-1;}}
-                                }
-                            }
                             body-edit:=TextEdit{text:AccountData.live?MailData.reader-body:root.current.body;read-only:true;font-size:13px;wrap:word-wrap;vertical-stretch:1;min-height:80px;}
 
                             if root.current.attachment && !AccountData.live: Rectangle {
@@ -326,7 +330,7 @@ export component MailPage inherits Rectangle {
                                 TextEdit{read-only:MailData.sending;text<=>MailData.draft-body;vertical-stretch:1;min-height:88px;}
                                 HorizontalLayout {
                                     height:28px;spacing:4px;
-                                    ToolButton{glyph:"attachment";enabled:!AccountData.live||!AccountData.mail-busy;hint:"Добавить файлы";plain:true;active:!AccountData.live&&root.draft-attachment;activated=>{if AccountData.live{MailData.add-files();}else{root.draft-attachment=!root.draft-attachment;}}}
+                                    ToolButton{glyph:"attachment";enabled:!MailData.sending;hint:"Добавить файлы";plain:true;active:!AccountData.live&&root.draft-attachment;activated=>{if AccountData.live{MailData.add-files();}else{root.draft-attachment=!root.draft-attachment;}}}
                                     Text{text:AccountData.live?"До 8 файлов · 18 МиБ":root.draft-attachment?"Задание.pdf (демо)":"Черновик в памяти";color:Theme.muted;font-size:11px;vertical-alignment:center;}
                                     Rectangle{horizontal-stretch:1;}
                                 }
@@ -337,7 +341,7 @@ export component MailPage inherits Rectangle {
                                         height:30px;spacing:5px;
                                         Rectangle{width:20px;height:30px;Icon{glyph:"attachment";width:16px;height:16px;x:2px;y:7px;}}
                                         Text{text:file;color:Theme.text;overflow:elide;horizontal-stretch:1;vertical-alignment:center;font-size:12px;}
-                                        ToolButton{glyph:"close";hint:"Удалить вложение";plain:true;enabled:!AccountData.mail-busy;activated=>{MailData.remove-file(i);}}
+                                        ToolButton{glyph:"close";hint:"Удалить вложение";plain:true;enabled:!MailData.sending;activated=>{MailData.remove-file(i);}}
                                     }
                                 }
                             }
@@ -345,7 +349,7 @@ export component MailPage inherits Rectangle {
                     }
                 }
             }
-            if root.three-pane: DragDivider {x:content.folders-width - 4px;y:0px;width:8px;height:100%;
+            if root.three-pane && !Preferences.mail-folders-collapsed: DragDivider {x:content.folders-width - 4px;y:0px;width:8px;height:100%;
                 dragged-at(pos)=>{Preferences.mail-folder-width=max(110px,min(content.width - 440px,pos - content.absolute-position.x));}
             }
             if root.split: DragDivider {x:content.reader-x - 6px;y:0px;width:8px;height:100%;
@@ -359,7 +363,7 @@ export component MailPage inherits Rectangle {
         capture-key-pressed(ev)=>{if(ev.text==Key.Escape){root.dismiss-popup();return accept;}return reject;}
         Rectangle{width:100%;height:100%;background:Theme.scrim;}
         TouchArea{clicked=>{root.dismiss-popup();}}
-        Rectangle {
+        if !root.move-open: Rectangle {
             x:Theme.pad;
             y:max(8px,min(root.search-visible?114px:80px,root.height - self.height - 8px));
             width:min(190px,root.width - 20px);
@@ -371,6 +375,37 @@ export component MailPage inherits Rectangle {
                 VerticalLayout {
                     padding:4px;spacing:2px;
                     for f[i] in root.folders: ToolButton{label:f.name;glyph:f.glyph;plain:true;active:root.folder==i;activated=>{root.select-folder(i);}}
+                }
+            }
+        }
+        if root.move-open: Rectangle {
+            property <length> anchor-x:move-button.absolute-position.x - root.absolute-position.x;
+            property <length> anchor-y:move-button.absolute-position.y - root.absolute-position.y;
+            width:min(240px,root.width - 16px);
+            height:min(264px,root.height - 16px);
+            x:max(8px,min(anchor-x,root.width - self.width - 8px));
+            y:max(8px,min(anchor-y+move-button.height+4px,root.height - self.height - 8px));
+            background:Theme.raised;border-color:Theme.border;border-width:1px;border-radius:Theme.radius;clip:true;
+            TouchArea{}
+            VerticalLayout{
+                padding:6px;spacing:4px;
+                Text{text:"Переместить в";font-size:12px;color:Theme.muted;height:20px;vertical-alignment:center;}
+                ScrollView{
+                    vertical-stretch:1;horizontal-scrollbar-policy:always-off;
+                    VerticalLayout{
+                        spacing:2px;
+                        for f[i] in root.folders: MailFolderRow{
+                            label:f.name;glyph:f.glyph;active:root.move-target==i;enabled:i!=root.folder&&!AccountData.mail-busy;
+                            activated=>{root.move-target=i;}
+                        }
+                    }
+                }
+                Rule{}
+                HorizontalLayout{
+                    height:28px;spacing:4px;
+                    ToolButton{label:"Переместить";enabled:root.move-target>=0&&root.move-target!=root.folder&&!AccountData.mail-busy&&!AccountData.mail-needs-auth;activated=>{MailData.move-message(root.current.id,root.move-target);root.dismiss-popup();}}
+                    Rectangle{horizontal-stretch:1;}
+                    ToolButton{glyph:"close";hint:"Отмена";plain:true;activated=>{root.dismiss-popup();}}
                 }
             }
         }
