@@ -69,3 +69,17 @@ jobs:
             slint-probe/target
           key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
 
+  publish-tested:
+    name: Promote verified revision to tested branch
+    needs: check-windows
+    if: github.ref == 'refs/heads/test/python-bars-http'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Fast-forward tested (never force-push)
+        run: git push origin HEAD:refs/heads/tested
