@@ -24,6 +24,12 @@ export component AuthDialog inherits Rectangle {
                 ToolButton{label:"Войти";enabled:!account.text.is-empty&&!secret.text.is-empty;activated=>{AccountData.submit(account.text,secret.text,remember.checked);secret.text="";}}
                 Text{text:"HTTPS · защита Windows DPAPI";font-size:11px;color:Theme.muted;}
             }
+            if AccountData.auth-stage==5: VerticalLayout{
+                spacing:8px;
+                Text{text:"Используется сохранённый пароль МЭИ. Укажите логин для этого сервиса.";wrap:word-wrap;color:Theme.text;font-size:12px;}
+                user:=LineEdit{placeholder-text:"Логин";init=>{self.focus();}accepted=>{if(!user.text.is-empty){AccountData.submit(user.text,"",true);}}}
+                ToolButton{label:"Войти";enabled:!user.text.is-empty;activated=>{AccountData.submit(user.text,"",true);}}
+            }
             if AccountData.auth-stage==3: VerticalLayout{
                 spacing:9px;
                 Text{text:"БАРС требует дополнительную проверку. Запросить один код через MAX?";wrap:word-wrap;font-size:13px;color:Theme.text;}

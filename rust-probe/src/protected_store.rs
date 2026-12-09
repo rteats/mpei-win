@@ -30,13 +30,30 @@ fn remove(name:&str)->Result<()>{
 }
 fn credential_name(s:Service)->String{format!("{}-credentials-v1",s.name())}
 fn cache_name(s:Service)->String{format!("{}-cache-v1",s.name())}
-pub fn credentials(s:Service)->Option<(String,String)>{let _guard=LOCK.lock().ok()?;read(&credential_name(s))}
-pub fn has_credentials(s:Service)->bool{credentials(s).is_some()}
-pub fn save_credentials(s:Service,account:&str,password:&str)->Result<()>{
-    let _guard=LOCK.lock().unwrap();write(&credential_name(s),&(account,password))
+// One university password, with independent login names for each endpoint.
+#[derive(Default,Serialize,Deserialize)]
+struct SharedCredentials {password:String,bars:Option<String>,mail:Option<String>}
+const SHARED:&str="university-credentials-v2";
+fn shared()->Option<SharedCredentials>{
+    if let Some(c)=read(SHARED){return Some(c);}
+    let bars:Option<(String,String)>=read(&credential_name(Service::Bars));
+    let mail:Option<(String,String)>=read(&credential_name(Service::Mail));
+    if matches!((&bars,&mail),(Some(a),Some(b)) if a.1!=b.1){return None;}
+    let password=bars.as_ref().or(mail.as_ref())?.1.clone();
+    let c=SharedCredentials{password,bars:bars.map(|v|v.0),mail:mail.map(|v|v.0)};
+    if write(SHARED,&c).is_ok(){let _=remove(&credential_name(Service::Bars));let _=remove(&credential_name(Service::Mail));}
+    Some(c)
 }
-pub fn forget_credentials(s:Service)->Result<()> {let _guard=LOCK.lock().unwrap();remove(&credential_name(s))}
-pub fn clear(s:Service)->Result<()> {let _guard=LOCK.lock().unwrap();remove(&credential_name(s))?;remove(&cache_name(s))}
+pub fn credentials(s:Service)->Option<(String,String)>{let _guard=LOCK.lock().ok()?;let c=shared()?;Some((match s{Service::Bars=>c.bars,Service::Mail=>c.mail}?,c.password))}
+pub fn shared_password()->Option<String>{let _guard=LOCK.lock().ok()?;Some(shared()?.password)}
+pub fn has_credentials(_:Service)->bool{shared_password().is_some()}
+pub fn save_credentials(s:Service,account:&str,password:&str)->Result<()>{
+    let _guard=LOCK.lock().unwrap();let mut c=shared().unwrap_or_default();
+    c.password=password.to_owned();match s{Service::Bars=>c.bars=Some(account.to_owned()),Service::Mail=>c.mail=Some(account.to_owned())}
+    write(SHARED,&c)?;remove(&credential_name(Service::Bars))?;remove(&credential_name(Service::Mail))
+}
+pub fn forget_credentials(_:Service)->Result<()> {let _guard=LOCK.lock().unwrap();remove(SHARED)?;remove(&credential_name(Service::Bars))?;remove(&credential_name(Service::Mail))}
+pub fn clear(s:Service)->Result<()> {let _guard=LOCK.lock().unwrap();remove(&cache_name(s))}
 pub fn cached_bars()->Option<BarsSnapshot>{let _guard=LOCK.lock().ok()?;read(&cache_name(Service::Bars))}
 pub(crate) fn cache_bars(snapshot:&BarsSnapshot){let _guard=LOCK.lock().unwrap();let _=write(&cache_name(Service::Bars),snapshot);}
 #[derive(Clone,Serialize,Deserialize)]
@@ -78,9 +95,9 @@ pub fn cached_folder(account:&str,f:&Folder)->Option<(Vec<Message>,u64)>{
     let _guard=LOCK.lock().ok()?;let mut c=mail_cache().filter(|c|c.identity==account)?;
     let p=c.pages.remove(&key(f))?;Some((p.messages,p.total))
 }
-pub(crate) fn cache_page(account:&str,f:&Folder,offset:u64,result:&(Vec<Message>,u64)){
+pub(crate) fn cache_page(account:&str,f:&Folder,offset:u64,result:&(Vec<Message>,u64),unread:Option<u64>){
     let _guard=LOCK.lock().unwrap();
-    if let Some(mut c)=mail_cache().filter(|c|c.identity==account){put_page(&mut c,f,offset,&result.0,result.1);save_mail(&c);}
+    if let Some(mut c)=mail_cache().filter(|c|c.identity==account){put_page(&mut c,f,offset,&result.0,result.1);if let Some(folder)=c.folders.iter_mut().find(|r|key(r)==key(f)){folder.unread_count=unread;}save_mail(&c);}
 }
 pub fn cached_detail(account:&str,m:&Message)->Option<Detail>{
     let _guard=LOCK.lock().ok()?;mail_cache().filter(|c|c.identity==account)?.details.remove(&message_key(m))
@@ -106,7 +123,7 @@ mod tests{
         plain.fill(0);
     }
     #[test] fn page_cache_merges_without_duplicates(){
-        let f=Folder{id:"inbox".into(),name:"Inbox".into(),glyph:"inbox".into(),distinguished:true,items:false};
+        let f=Folder{id:"inbox".into(),name:"Inbox".into(),glyph:"inbox".into(),distinguished:true,items:false,unread_count:None};
         let m=|id:&str|Message{id:id.into(),sender:String::new(),address:String::new(),subject:String::new(),preview:String::new(),date:String::new(),unread:false,attachment:false,item:false};
         let mut cache=MailCache::default();
         put_page(&mut cache,&f,0,&[m("a"),m("b")],3);

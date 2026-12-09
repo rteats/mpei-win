@@ -45,9 +45,10 @@ pub struct Folder {
     pub glyph: String,
     pub distinguished: bool,
     pub items: bool,
+    #[serde(default)] pub unread_count: Option<u64>,
 }
 impl Folder {
-    fn standard(id:&str,name:&str,glyph:&str,items:bool)->Self{Self{id:id.into(),name:name.into(),glyph:glyph.into(),distinguished:true,items}}
+    fn standard(id:&str,name:&str,glyph:&str,items:bool)->Self{Self{id:id.into(),name:name.into(),glyph:glyph.into(),distinguished:true,items,unread_count:None}}
     fn base_id(&self)->Value {
         if self.distinguished {json!({"__type":"DistinguishedFolderId:#Exchange","Id":self.id})}
         else {json!({"__type":"FolderId:#Exchange","Id":self.id})}
@@ -90,12 +91,13 @@ fn folders(probe:&mut Probe)->Result<Vec<Folder>> {
             if id.is_empty()||name.trim().is_empty()||hidden||(!cls.is_empty()&&!cls.eq_ignore_ascii_case("IPF.Note"))||["CalendarFolder","ContactsFolder","TasksFolder"].iter().any(|s|kind.starts_with(s)){continue;}
             let lower=name.to_lowercase();
             let folder=match lower.as_str(){
-                "inbox"|"входящие"|"sent"|"sent items"|"sentitems"|"отправленные"=>continue,
+                "inbox"|"входящие"=>{result[0].unread_count=row["UnreadCount"].as_u64();continue;},
+                "sent"|"sent items"|"sentitems"|"отправленные"=>continue,
                 "drafts"|"черновики"=>Folder::standard("drafts","Черновики","draft",true),
                 "deleted items"|"deleteditems"|"удаленные"|"удалённые"|"корзина"=>Folder::standard("deleteditems","Удалённые","trash",true),
                 "junk"|"junk email"|"junk e-mail"|"junk mail"|"junkemail"|"спам"|"нежелательная почта"=>Folder::standard("junkemail","Спам","spam",true),
                 "notes"|"заметки"|"conversation action settings"|"working set"|"journal"|"outbox"|"исходящие"|"search folders"|"sync issues"|"local failures"|"server failures"|"conflicts"|"quick step settings"=>continue,
-                _=>Folder{id,name:if lower=="archive"{"Архив".into()}else{name},glyph:if lower.contains("архив")||lower=="archive"{"archive".into()}else{"folder".into()},distinguished:false,items:false}
+                _=>Folder{id,name:if lower=="archive"{"Архив".into()}else{name},glyph:if lower.contains("архив")||lower=="archive"{"archive".into()}else{"folder".into()},distinguished:false,items:false,unread_count:None}
             };
             if !result.iter().any(|f| f.id==folder.id){result.push(folder);}
         }
@@ -139,11 +141,12 @@ pub fn mailbox(prompt:Option<&mut dyn AuthPrompt>)->Result<Mailbox>{
     save_mail(&probe,&identity)?;
     let mailbox=Mailbox{identity,folders,messages,total};store::cache_mailbox(&mailbox);Ok(mailbox)
 }
-pub fn folder_page(account:&str,folder:&Folder,offset:u64)->Result<(Vec<Message>,u64)>{
+pub fn folder_page(account:&str,folder:&Folder,offset:u64)->Result<(Vec<Message>,u64,Option<u64>)>{
     let (mut probe,identity)=verified_mail(None)?;
     if identity!=account{return Err("Saved session belongs to another mailbox.".into());}
     let result=conversations(&mut probe,folder,offset)?;
-    save_mail(&probe,&identity)?;store::cache_page(&identity,folder,offset,&result);Ok(result)
+    let count=if folder.id=="inbox" && folder.distinguished && offset==0 {folders(&mut probe).ok().and_then(|f|f.first().and_then(|f|f.unread_count))}else{folder.unread_count};
+    save_mail(&probe,&identity)?;store::cache_page(&identity,folder,offset,&result,count);Ok((result.0,result.1,count))
 }
 #[derive(Clone,Serialize,Deserialize)]
 pub struct Detail {pub body:String,pub address:String}

@@ -21,21 +21,20 @@ cargo run --manifest-path slint-probe/Cargo.toml
   use Connect to log in. MAX requires an explicit request and accepts the code
   as delivered, with no fixed length. See disciplines, control activities,
   server weekly marks and attendance. Week columns are hidden when the server
-  provides no valid week numbers; multiple real marks have individual color chips.
+  provides no valid week numbers; detailed activity deadlines identify pending KM numbers, shown as muted text, and actual marks retain individual color chips.
   Discipline columns and the inspector divider can be resized. Local grade prediction is offered only
   for verified numeric marks and complete whole-percent weights totaling 100.
 - **Mail:** restores the existing Rust probe mailbox session, or use Connect
   with university mail credentials. Read folder pages, real conversation
   metadata and selectable/copyable text bodies with localized thread timestamps.
   The folder and message-list dividers are draggable. Load more messages,
-  search the loaded list locally.
+  search the loaded list locally. The inbox counter uses the folder unread count, not the loaded page.
   Rendering HTML to plain text does not load external content. Reading does
   not modify unread state. Reply, send, downloads and notifications are
   deliberately disabled for this read-only integration.
 - **Settings:** real local connection/disconnection (disconnect removes the
-  DPAPI session, saved credentials and private cache, not a server logout).
-  Password storage is opt-in in the login dialog; Settings can forget a saved
-  password independently of the session. Refresh after expiry can use a saved
+  DPAPI session and private cache (the shared password is forgotten separately), not a server logout).
+  Password storage is opt-in in the login dialog. One DPAPI-protected university password is shared by BARS and mail, with separate login names; Settings can forget it independently of the sessions. Refresh after expiry can use a saved
   password; MAX still requires explicit confirmation. MAX codes are never
   persisted. Saved cookies use the Rust HTTP probe paths.
 

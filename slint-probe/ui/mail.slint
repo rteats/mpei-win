@@ -18,7 +18,7 @@ export global MailData {
     in property <string> reader-body: "";
     in property <string> reader-address: "";
     in property <bool> more: false;
-    in property <int> unread: 0;
+    in property <int> unread: -1;
     callback open-folder(int);
     callback open-message(string);
     callback more-messages();
@@ -165,7 +165,7 @@ export component MailPage inherits Rectangle {
                         activated=>{if (!root.three-pane && !root.composing){root.folder-popup=!root.folder-popup;}}
                     }
                     Rectangle{horizontal-stretch:1;}
-                    Text{visible:root.folder==0;text:AccountData.live?"\{MailData.unread}":"\{(root.read-first?0:1)+(root.read-third?0:1)}";color:Theme.muted;font-size:12px;vertical-alignment:center;}
+                    Text{visible:root.folder==0;text:AccountData.live?(MailData.unread<0?"—":"\{MailData.unread}"):"\{(root.read-first?0:1)+(root.read-third?0:1)}";color:Theme.muted;font-size:12px;vertical-alignment:center;}
                 }
                 Rule{y:34px;}
                 ScrollView {

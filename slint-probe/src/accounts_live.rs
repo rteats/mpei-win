@@ -25,7 +25,13 @@ impl GuiPrompt {
 }
 impl AuthPrompt for GuiPrompt {
     fn credentials(&mut self,s:Service)->Result<(String,String)> {
-        if self.use_saved{if let Some(c)=store::credentials(s){return Ok(c);}}
+        if self.use_saved{
+            if let Some(c)=store::credentials(s){return Ok(c);}
+            if let Some(password)=store::shared_password(){
+                let (account,_,_)=self.request(5)?;let account=account.trim().to_owned();
+                self.candidate=Some((account.clone(),password.clone(),true));return Ok((account,password));
+            }
+        }
         let (account,password,remember)=self.request(2)?;
         let account=account.trim().to_owned();
         self.candidate=Some((account.clone(),password.clone(),remember));Ok((account,password))
@@ -53,7 +59,7 @@ fn set_connected(ui:&MainWindow,s:Service,v:bool){
 fn needs_auth(ui:&MainWindow,s:Service)->bool{let g=ui.global::<AccountData>();match s{Service::Bars=>g.get_bars_needs_auth(),Service::Mail=>g.get_mail_needs_auth()}}
 fn set_needs_auth(ui:&MainWindow,s:Service,v:bool){let g=ui.global::<AccountData>();match s{Service::Bars=>g.set_bars_needs_auth(v),Service::Mail=>g.set_mail_needs_auth(v)}}
 fn set_cached(ui:&MainWindow,s:Service,v:bool){let g=ui.global::<AccountData>();match s{Service::Bars=>g.set_bars_cached(v),Service::Mail=>g.set_mail_cached(v)}}
-fn update_remembered(ui:&MainWindow,s:Service){let g=ui.global::<AccountData>();let v=store::has_credentials(s);match s{Service::Bars=>g.set_bars_remembered(v),Service::Mail=>g.set_mail_remembered(v)}}
+fn update_remembered(ui:&MainWindow,s:Service){let g=ui.global::<AccountData>();let v=store::has_credentials(s);g.set_bars_remembered(v);g.set_mail_remembered(v);}
 fn notice(ui:&MainWindow,v:String){ui.global::<DemoSession>().set_notice(v.into());}
 fn readable_error(err:&str)->String{if err.contains("cancelled"){"Вход отменён".into()}else if expired(err){"Сессия истекла. Подключитесь снова.".into()}else{format!("Ошибка: {err}")}}
 fn expired(err:&str)->bool{
@@ -80,7 +86,7 @@ fn render_mail(ui:&MainWindow,state:&MailState,reset:bool){
     g.set_folders(model(state.folders.iter().map(|f|crate::Folder{name:f.name.clone().into(),glyph:f.glyph.clone().into()}).collect()));
     g.set_folder(state.folder as i32);
     g.set_messages(model(state.messages.iter().map(|m|crate::Message{id:m.id.clone().into(),folder:state.folder as i32,sender:m.sender.clone().into(),address:m.address.clone().into(),subject:if m.subject.is_empty(){"(без темы)".into()}else{m.subject.clone().into()},preview:m.preview.clone().into(),body:"".into(),date:format_date(&m.date).into(),attachment:m.attachment,unread:m.unread}).collect()));
-    g.set_unread(state.messages.iter().filter(|m|m.unread).count() as i32);
+    g.set_unread(state.folders.first().and_then(|f|f.unread_count).map(|n|n.min(i32::MAX as u64) as i32).unwrap_or(-1));
     g.set_more((state.messages.len() as u64)<state.total);
     g.set_status(if state.messages.is_empty(){"Нет писем".into()}else{"".into()});
     if reset{
@@ -114,7 +120,7 @@ fn apply_data(ui:&MainWindow,s:Service,result:Result<Data>,mail:&MailStateRef){
 }
 // Rust callbacks run only on the GUI thread. Background requests return owned
 // plain data through a private callback mailbox, never sharing Slint models.
-enum Completed{Account(Service,Result<Data>,bool,Option<String>),Page(Result<(Vec<backend::Message>,u64)>,usize,bool),Detail(Result<backend::Detail>,bool)}
+enum Completed{Account(Service,Result<Data>,bool,Option<String>),Page(Result<(Vec<backend::Message>,u64,Option<u64>)>,usize,bool),Detail(Result<backend::Detail>,bool)}
 fn start_account(ui:&MainWindow,s:Service,login:bool,use_saved:bool,auth:&AuthChannel,tx:&Sender<Completed>){
     let g=ui.global::<AccountData>();
     if busy(ui,s)||login&&g.get_auth_stage()!=0{return;}
@@ -176,7 +182,7 @@ pub fn init(ui:&MainWindow)->slint::Timer{
     let auth:AuthChannel=Rc::new(RefCell::new(None));
     let (tx,rx)=mpsc::channel::<Completed>();
     let (weak,auth_ref,tx2)=(ui.as_weak(),auth.clone(),tx.clone());
-    g.on_connect(move|i|{if let(Some(ui),Some(s))=(weak.upgrade(),service(i)){start_account(&ui,s,true,false,&auth_ref,&tx2);}});
+    g.on_connect(move|i|{if let(Some(ui),Some(s))=(weak.upgrade(),service(i)){start_account(&ui,s,true,store::has_credentials(s),&auth_ref,&tx2);}});
     let (weak,auth_ref,tx2,mail_ref)=(ui.as_weak(),auth.clone(),tx.clone(),mail.clone());
     g.on_refresh(move|i|{if let(Some(ui),Some(s))=(weak.upgrade(),service(i)){
         if needs_auth(&ui,s)||!backend::saved(s){start_account(&ui,s,true,true,&auth_ref,&tx2);}
@@ -192,7 +198,7 @@ pub fn init(ui:&MainWindow)->slint::Timer{
     }});
     let weak=ui.as_weak();
     g.on_forget(move|i|{if let(Some(ui),Some(s))=(weak.upgrade(),service(i)){
-        if !busy(&ui,s){match store::forget_credentials(s){Ok(())=>update_remembered(&ui,s),Err(e)=>notice(&ui,readable_error(&e))}}
+        if ui.global::<AccountData>().get_auth_stage()==0&&!busy(&ui,Service::Bars)&&!busy(&ui,Service::Mail){match store::forget_credentials(s){Ok(())=>update_remembered(&ui,s),Err(e)=>notice(&ui,readable_error(&e))}}
     }});
     let (weak,auth_ref)=(ui.as_weak(),auth.clone());
     g.on_submit(move|a,b,remember|{
@@ -226,8 +232,8 @@ pub fn init(ui:&MainWindow)->slint::Timer{
                 Completed::Page(result,folder,append)=>{
                     set_busy(&ui,Service::Mail,false);let g=ui.global::<MailData>();
                     match result{
-                        Ok((rows,total))=>{
-                            let mut state=m.borrow_mut();state.folder=folder;if !append{state.messages.clear();}
+                        Ok((rows,total,unread))=>{
+                            let mut state=m.borrow_mut();state.folder=folder;if let Some(f)=state.folders.get_mut(folder){f.unread_count=unread;}if !append{state.messages.clear();}
                             let empty=rows.is_empty();
                             for row in rows{if !state.messages.iter().any(|r|r.id==row.id){state.messages.push(row);}}
                             state.total=if empty{state.messages.len() as u64}else{total};render_mail(&ui,&state,!append);set_cached(&ui,Service::Mail,false);
