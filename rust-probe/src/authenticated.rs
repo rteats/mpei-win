@@ -62,15 +62,74 @@ pub struct Message {
 fn txt(value:&Value)->String{value.as_str().unwrap_or("").to_owned()}
 #[derive(Clone,Serialize,Deserialize)]
 pub struct Mailbox { pub identity:String, pub folders:Vec<Folder>, pub messages:Vec<Message>, pub total:u64 }
-fn verified_mail(prompt:Option<&mut dyn AuthPrompt>)->Result<(Probe,String)> {
-    let (mut probe,id)=match prompt{
-        Some(p)=>{let mut probe=Probe::new(Service::Mail)?;let id=mail::login(&mut probe,p)?;(probe,id)}
-        None=>{let (mut p,id)=restore(Service::Mail)?;mail::verify(&mut p,Some(&id))?;(p,id)}
-    };
-    // Persist only identity and cookies. Drop credentials before later data requests.
-    session::save(&session::path(Service::Mail)?,&id,&probe.cookies)?;
-    probe.auth=None;
-    Ok((probe,id))
+// All GUI mail operations are serialized by the caller. A separate gate also
+// bounds automatic sign-in attempts if a library caller retries immediately.
+#[derive(Default)]
+struct RecoveryGate { last:Option<std::time::Instant>, blocked:bool }
+impl RecoveryGate {
+    fn begin(&mut self,now:std::time::Instant)->bool{
+        if self.blocked||self.last.is_some_and(|t|now.saturating_duration_since(t)<std::time::Duration::from_secs(60)){return false;}
+        self.last=Some(now);true
+    }
+}
+static RECOVERY:std::sync::Mutex<RecoveryGate>=std::sync::Mutex::new(RecoveryGate{last:None,blocked:false});
+struct SavedMailPrompt(String,String);
+impl AuthPrompt for SavedMailPrompt{
+    fn credentials(&mut self,s:Service)->Result<(String,String)>{
+        if s!=Service::Mail{return Err("Unexpected authentication service.".into());}
+        Ok((self.0.clone(),self.1.clone()))
+    }
+    fn confirm_max(&mut self)->Result<bool>{Ok(false)}
+    fn max_code(&mut self)->Result<String>{Err("Interactive sign-in required.".into())}
+}
+pub fn mail_session_expired(e:&str)->bool{
+    ["HTTP 401:","HTTP 440:","Saved cookies expired","No saved Rust session","Missing or ambiguous X-OWA-CANARY","Empty X-OWA-CANARY","Unexpected redirect; stopped.","Mail session expired"].iter().any(|v|e.contains(v))
+}
+fn finish_mail(mut probe:Probe,identity:String,expected:Option<&str>)->Result<(Probe,String)>{
+    if expected.is_some_and(|v|v!=identity){return Err("Saved session belongs to another mailbox.".into());}
+    save_mail(&probe,&identity)?;probe.auth=None;Ok((probe,identity))
+}
+fn recover_mail(expected:&str)->Result<(Probe,String)>{
+    let Some((name,password))=store::credentials(Service::Mail)else{return Err("Mail session expired; save the mail login and password to reconnect automatically.".into());};
+    let mut gate=RECOVERY.lock().map_err(|_|"Mail recovery unavailable.")?;
+    if !gate.begin(std::time::Instant::now()){return Err("Mail session expired; automatic sign-in paused. Connect manually.".into());}
+    let result=(||{
+        let mut probe=Probe::new(Service::Mail)?;
+        let identity=mail::login(&mut probe,&mut SavedMailPrompt(name,password))?;
+        finish_mail(probe,identity,Some(expected))
+    })();
+    if result.is_err(){gate.blocked=true;}
+    result.map_err(|e|format!("Mail session expired; automatic sign-in failed: {e}"))
+}
+fn expected_mail_identity()->Result<String>{
+    session::saved_identity(&session::path(Service::Mail)?).or_else(|_|store::cached_mailbox().map(|m|m.identity).ok_or_else(||"No saved Rust session; run login first.".into()))
+}
+fn open_mail(expected:&str)->Result<(Probe,String,bool)>{
+    let result=(||{
+        let (mut probe,id)=restore(Service::Mail)?;
+        if id!=expected{return Err("Saved session belongs to another mailbox.".into());}
+        mail::verify(&mut probe,Some(expected)).map_err(|e|{
+            if e.contains("HTTP 403:")||e.contains("Authenticated mailbox identity missing")||e.contains("Unexpected JSON response"){
+                format!("Mail session expired: {e}")
+            }else{e}
+        })?;
+        finish_mail(probe,id,Some(expected))
+    })();
+    match result{
+        Ok((p,id))=>Ok((p,id,false)),
+        Err(e) if mail_session_expired(&e)=>recover_mail(expected).map(|(p,id)|(p,id,true)),
+        Err(e)=>Err(e)
+    }
+}
+// Only read-only operations can be replayed, and at most once.
+fn mail_read<T>(account:&str,mut work:impl FnMut(&mut Probe,&str)->Result<T>)->Result<T>{
+    let (mut probe,id,recovered)=open_mail(account)?;
+    match work(&mut probe,&id){
+        Err(e) if !recovered&&mail_session_expired(&e)=>{
+            let (mut probe,id)=recover_mail(account)?;work(&mut probe,&id)
+        }
+        result=>result
+    }
 }
 fn save_mail(probe:&Probe,id:&str)->Result<()> {session::save(&session::path(Service::Mail)?,id,&probe.cookies)}
 fn folders(probe:&mut Probe)->Result<Vec<Folder>> {
@@ -135,18 +194,28 @@ fn items(probe:&mut Probe,folder:&Folder,offset:u64)->Result<(Vec<Message>,u64)>
     }).collect(),total))
 }
 pub fn mailbox(prompt:Option<&mut dyn AuthPrompt>)->Result<Mailbox>{
-    let (mut probe,identity)=verified_mail(prompt)?;
-    let folders=folders(&mut probe)?;
-    let (messages,total)=conversations(&mut probe,&folders[0],0)?;
-    save_mail(&probe,&identity)?;
-    let mailbox=Mailbox{identity,folders,messages,total};store::cache_mailbox(&mailbox);Ok(mailbox)
+    fn fetch(probe:&mut Probe,identity:&str)->Result<Mailbox>{
+        let folders=folders(probe)?;
+        let (messages,total)=conversations(probe,&folders[0],0)?;
+        save_mail(probe,identity)?;
+        let mailbox=Mailbox{identity:identity.to_owned(),folders,messages,total};store::cache_mailbox(&mailbox);Ok(mailbox)
+    }
+    if let Some(prompt)=prompt{
+        let mut probe=Probe::new(Service::Mail)?;
+        let id=mail::login(&mut probe,prompt)?;
+        let (mut probe,id)=finish_mail(probe,id,None)?;
+        if let Ok(mut gate)=RECOVERY.lock(){*gate=RecoveryGate::default();}
+        fetch(&mut probe,&id)
+    }else{
+        let id=expected_mail_identity()?;mail_read(&id,fetch)
+    }
 }
 pub fn folder_page(account:&str,folder:&Folder,offset:u64)->Result<(Vec<Message>,u64,Option<u64>)>{
-    let (mut probe,identity)=verified_mail(None)?;
-    if identity!=account{return Err("Saved session belongs to another mailbox.".into());}
-    let result=conversations(&mut probe,folder,offset)?;
-    let count=if folder.id=="inbox" && folder.distinguished && offset==0 {folders(&mut probe).ok().and_then(|f|f.first().and_then(|f|f.unread_count))}else{folder.unread_count};
-    save_mail(&probe,&identity)?;store::cache_page(&identity,folder,offset,&result,count);Ok((result.0,result.1,count))
+    mail_read(account,|probe,identity|{
+        let result=conversations(probe,folder,offset)?;
+        let count=if folder.id=="inbox" && folder.distinguished && offset==0 {folders(probe)?.first().and_then(|f|f.unread_count)}else{folder.unread_count};
+        save_mail(probe,identity)?;store::cache_page(identity,folder,offset,&result,count);Ok((result.0,result.1,count))
+    })
 }
 #[derive(Clone,Serialize,Deserialize)]
 pub struct Attachment {pub id:String,pub name:String,pub size:u64}
@@ -172,18 +241,19 @@ fn plain_body(item:&Value)->String{
     }else{body}
 }
 pub fn message_detail(account:&str,message:&Message)->Result<Detail>{
-    let (mut probe,identity)=verified_mail(None)?;
-    if identity!=account{return Err("Saved session belongs to another mailbox.".into());}
+    mail_read(account,|probe,identity|message_detail_inner(probe,identity,message))
+}
+fn message_detail_inner(probe:&mut Probe,identity:&str,message:&Message)->Result<Detail>{
     let mut parts=vec![];let mut address=String::new();let mut single_body=String::new();let mut attachments=vec![];
     if message.item {
         let req=json!({"__type":"GetItemRequest:#Exchange","ItemIds":[{"__type":"ItemId:#Exchange","Id":message.id}],"ItemShape":{"__type":"ItemResponseShape:#Exchange","BaseShape":"IdOnly","FilterHtmlContent":true,"BlockExternalImagesIfSenderUntrusted":true,"AddBlankTargetToLinks":true,"ClientSupportsIrm":true,"MaximumBodySize":2097152,"MaximumRecipientsToReturn":10}});
-        let r=mail::service(&mut probe,"GetItem",req)?;
+        let r=mail::service(probe,"GetItem",req)?;
         let first=&r["ResponseMessages"]["Items"][0];mail::verify_exchange(first)?;
         let entries=first["Items"].as_array().ok_or("Missing message.")?;
         for item in entries {collect_attachments(item,&mut attachments);parts.push(plain_body(item));address=txt(&item["From"]["Mailbox"]["EmailAddress"]);}
     } else {
         let req=json!({"__type":"GetConversationItemsRequest:#Exchange","Conversations":[{"__type":"ConversationRequestType:#Exchange","ConversationId":{"__type":"ItemId:#Exchange","Id":message.id},"SyncState":""}],"ItemShape":{"__type":"ItemResponseShape:#Exchange","BaseShape":"IdOnly","FilterHtmlContent":true,"BlockExternalImagesIfSenderUntrusted":true,"AddBlankTargetToLinks":true,"ClientSupportsIrm":false,"MaximumBodySize":2097152,"MaximumRecipientsToReturn":10},"ShapeName":"ItemPartUniqueBody","SortOrder":"DateOrderDescending","MaxItemsToReturn":100});
-        let r=mail::service(&mut probe,"GetConversationItems",req)?;
+        let r=mail::service(probe,"GetConversationItems",req)?;
         let first=&r["ResponseMessages"]["Items"][0];mail::verify_exchange(first)?;
         let nodes=first["Conversation"]["ConversationNodes"].as_array().ok_or("Missing conversation.")?;
         for node in nodes{if let Some(items)=node["Items"].as_array(){for item in items{
@@ -197,8 +267,8 @@ pub fn message_detail(account:&str,message:&Message)->Result<Detail>{
         }}}
     }
     if parts.is_empty(){return Err("Message body unavailable.".into());}
-    save_mail(&probe,&identity)?;
-    let detail=Detail{body:if parts.len()==1&&!message.item{single_body}else{parts.join("\n\n──────────\n\n")},address,attachments};store::cache_detail(&identity,message,&detail);Ok(detail)
+    save_mail(probe,identity)?;
+    let detail=Detail{body:if parts.len()==1&&!message.item{single_body}else{parts.join("\n\n──────────\n\n")},address,attachments};store::cache_detail(identity,message,&detail);Ok(detail)
 }
 
 fn confirmed(response:&Value)->Result<&Value>{
@@ -209,22 +279,21 @@ fn confirmed(response:&Value)->Result<&Value>{
     Ok(item)
 }
 fn account_probe(account:&str)->Result<(Probe,String)>{
-    let (probe,identity)=verified_mail(None)?;
-    if identity!=account{return Err("Saved session belongs to another mailbox.".into());}
-    Ok((probe,identity))
+    let (probe,identity,_)=open_mail(account)?;Ok((probe,identity))
 }
 pub fn download_attachment(account:&str,a:&Attachment)->Result<Vec<u8>>{
     use base64::{Engine as _,engine::general_purpose::STANDARD};
     if a.id.is_empty()||a.size>21_000_000{return Err("Attachment exceeds download limit or lacks an ID.".into());}
-    let (mut probe,id)=account_probe(account)?;
+    mail_read(account,|probe,id|{
     let req=json!({"__type":"GetAttachmentRequest:#Exchange","AttachmentIds":[{"__type":"AttachmentId:#Exchange","Id":a.id}]});
-    let r=mail::service(&mut probe,"GetAttachment",req)?;
+    let r=mail::service(probe,"GetAttachment",req)?;
     let item=confirmed(&r)?;
     let encoded=item["Attachments"][0]["Content"].as_str().ok_or("Missing attachment content.")?;
     if encoded.len()>29_000_000{return Err("Attachment exceeds download limit.".into());}
     let bytes=STANDARD.decode(encoded).map_err(|_|"Invalid attachment encoding.")?;
     if bytes.len()>21_000_000{return Err("Attachment exceeds download limit.".into());}
-    save_mail(&probe,&id)?;Ok(bytes)
+    save_mail(probe,id)?;Ok(bytes)
+    })
 }
 pub fn set_read(account:&str,message:&Message,read:bool)->Result<Option<u64>>{
     if message.item||message.id.is_empty(){return Err("Read-state changes are supported for conversations only.".into());}
@@ -260,6 +329,17 @@ pub fn send_text(account:&str,to:&str,cc:&str,bcc:&str,subject:&str,body:&str)->
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn recovery_is_bounded_and_only_for_session_errors(){
+        let now=std::time::Instant::now();let mut gate=RecoveryGate::default();
+        assert!(gate.begin(now));assert!(!gate.begin(now+std::time::Duration::from_secs(30)));
+        assert!(gate.begin(now+std::time::Duration::from_secs(60)));
+        gate.blocked=true;assert!(!gate.begin(now+std::time::Duration::from_secs(600)));
+        assert!(mail_session_expired("HTTP 401: access refused"));
+        assert!(mail_session_expired("HTTP 440: expired"));
+        assert!(!mail_session_expired("HTTP 429: rate limited"));
+        assert!(!mail_session_expired("Saved session belongs to another mailbox."));
+        assert!(!mail_session_expired("HTTP 500; stopped."));
+    }
     #[test] fn compose_matches_android_and_escapes_text(){
         let r=send_request("one@example.org;two@example.org","","","Test","<x>&\nnext").unwrap();
         assert_eq!(r["MessageDisposition"],"SendAndSaveCopy");

@@ -15,6 +15,9 @@ export global MailData {
     in property <bool> detail-ready:false;
     in property <bool> can-mark:false;
     in property <int> sent-revision:0;
+    in property <string> reader-id:"";
+    in property <int> poll-index:-1;
+    in property <int> poll-revision:0;
     callback download(string);
     callback set-read(string,bool);
     callback send-text(string,string,string,string,string);
@@ -73,6 +76,8 @@ export component MailPage inherits Rectangle {
     property <string> query: "";
     property <int> folder: 0;
     property <int> selected: AccountData.live ? -1 : 0;
+    property <int> poll-revision: MailData.poll-revision;
+    changed poll-revision => { if(AccountData.live){root.selected=MailData.poll-index;} }
     property <int> revision: MailData.revision;
     changed revision => { if(AccountData.live){root.folder=MailData.folder;root.selected=-1;root.reader-open=false;root.composing=false;root.folder-popup=false;} }
     property <bool> read-first: false;
@@ -227,7 +232,7 @@ export component MailPage inherits Rectangle {
 
                             if root.current.attachment && !AccountData.live: Rectangle {
                                 height:50px;border-radius:4px;background:Theme.surface;border-color:Theme.border;border-width:1px;
-                                Icon{x:9px;width:16px;height:16px;glyph:"attachment";}
+                                Icon{x:9px;y:(parent.height - self.height)/2;width:16px;height:16px;glyph:"attachment";}
                                 Text{x:34px;y:7px;width:parent.width - 70px;text:"Задание.pdf";color:Theme.text;font-size:12px;overflow:elide;}
                                 Text{x:34px;y:26px;text:"PDF · 248 КБ · демо";color:Theme.muted;font-size:11px;}
                                 ToolButton{x:parent.width - 35px;width:28px;glyph:"download";hint:"Демо: файл не загружается";plain:true;activated=>{DemoSession.notice="Вложение демонстрационное";}}
@@ -238,14 +243,14 @@ export component MailPage inherits Rectangle {
                                     spacing:2px;
                                     for f in MailData.attachments: HorizontalLayout {
                                         height:32px;spacing:5px;
-                                        Icon{glyph:"attachment";width:16px;height:16px;}
+                                        Rectangle{width:20px;height:32px;Icon{glyph:"attachment";width:16px;height:16px;x:(parent.width - self.width)/2;y:(parent.height - self.height)/2;}}
                                         Text{text:f.name;color:Theme.text;overflow:elide;horizontal-stretch:1;vertical-alignment:center;font-size:12px;}
                                         Text{text:f.size-label;color:Theme.muted;font-size:10px;vertical-alignment:center;}
                                         ToolButton{glyph:"download";hint:"Сохранить вложение";plain:true;enabled:!AccountData.mail-busy&&!AccountData.mail-needs-auth;activated=>{MailData.download(f.id);}}
                                     }
                                 }
                             }
-                            if root.current.attachment && AccountData.live && MailData.detail-ready && MailData.attachments.length==0: Text{text:"Вложения не доступны в ответе сервера";font-size:11px;color:Theme.muted;wrap:word-wrap;}
+                            if root.current.attachment && AccountData.live && MailData.detail-ready && MailData.attachments.length==0: Text{text:AccountData.mail-cached?"Вложения ещё не загружены · кэш":AccountData.mail-busy?"Загрузка вложений…":"Нет данных о вложениях в ответе сервера";font-size:11px;color:Theme.muted;wrap:word-wrap;}
                     }
                 }
                 compose := Rectangle {

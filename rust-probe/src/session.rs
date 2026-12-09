@@ -33,6 +33,13 @@ pub fn save(path: &Path, identity: &str, cookies: &CookieStore) -> Result<()> {
     println!("SUCCESS: Rust session cookies saved with Windows DPAPI (no password saved).");
     Ok(())
 }
+// Recover the verified identity even if all saved cookies have expired.
+pub(crate) fn saved_identity(path:&Path)->Result<String>{
+    let mut encrypted=std::fs::read(path).map_err(|_|"No saved Rust session; run login first.")?;
+    let mut clear=dpapi(&mut encrypted,false)?;
+    let result=serde_json::from_slice::<serde_json::Value>(&clear).ok().and_then(|v|v["identity"].as_str().filter(|s|!s.is_empty()).map(str::to_owned)).ok_or_else(||"Missing saved identity.".to_owned());
+    clear.fill(0);result
+}
 pub fn load(path: &Path) -> Result<(String, CookieStore)> {
     let mut encrypted = std::fs::read(path).map_err(|_| "No saved Rust session; run login first.")?;
     let mut clear = dpapi(&mut encrypted, false)?;
