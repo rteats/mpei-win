@@ -136,6 +136,7 @@ pub fn apply(ui:&MainWindow,snapshot:BarsSnapshot){
     let subjects=Rc::new(snapshot.disciplines.iter().map(|(title,rows)|subject(title,rows)).collect::<Vec<_>>());
     let plans=Rc::new(RefCell::new(subjects.iter().map(recommend).collect::<Vec<_>>()));
     let g=ui.global::<BarsData>();g.set_profile(snapshot.profile.into());g.set_semester(snapshot.semester.into());
+    g.set_max_grade_chips(subjects.iter().map(|s|s.activities.len()).max().unwrap_or(0) as i32);
     g.set_disciplines(model(subjects.iter().map(|s|Discipline{name:s.name.clone().into(),assessment:s.assessment.clone().into(),teacher:s.teacher.clone().into(),marks:model(s.activities.iter().map(|a|a.mark).collect()),score:s.score.clone().into(),final_mark:s.final_mark.clone().into()}).collect()));
     let (columns,rows)=weekly(&snapshot.weekly,&subjects);
     use slint::Model;

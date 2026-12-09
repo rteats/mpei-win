@@ -5,7 +5,7 @@ import { BarsData } from "bars-data.slint";
 import { Heading, ToolButton, GradeChip, Rule, SignedOut, DragDivider } from "widgets.slint";
 
 component DisciplineList inherits Rectangle {
-    property <length> grade-width:100px;
+    property <length> grade-width:max(100px,BarsData.max-grade-chips*23px+8px);
     background: Theme.table;
     sc := ScrollView {
         width:100%; height:100%;
