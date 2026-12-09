@@ -105,5 +105,7 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
 
-    ui.run()
+    let result=ui.run();
+    if !demo {ui.global::<MailData>().invoke_persist_draft();}
+    result
 }

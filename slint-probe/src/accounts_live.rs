@@ -11,17 +11,42 @@ type AuthChannel = Rc<RefCell<Option<Sender<Reply>>>>;
 #[derive(Default)]
 struct MailState {
     identity:String, folders:Vec<backend::Folder>,messages:Vec<backend::Message>,
-    folder:usize,total:u64,attachments:Vec<backend::Attachment>,draft_files:Vec<DraftFile>,
+    folder:usize,total:u64,attachments:Vec<backend::Attachment>,draft_files:Vec<DraftFile>,search_active:bool,last_draft:Option<store::LocalDraft>,
 }
 type MailStateRef=Rc<RefCell<MailState>>;
-#[derive(Clone)]
-enum DraftFile{Local(std::path::PathBuf),Forward(backend::Attachment)}
-impl DraftFile{
+use store::DraftFile;
+trait DraftFileInfo{fn name(&self)->String;fn size(&self)->Option<u64>;}
+impl DraftFileInfo for DraftFile{
     fn name(&self)->String{match self{Self::Local(p)=>p.file_name().unwrap_or_default().to_string_lossy().into_owned(),Self::Forward(a)=>a.name.clone()}}
     fn size(&self)->Option<u64>{match self{Self::Local(p)=>std::fs::metadata(p).ok().filter(|m|m.is_file()).map(|m|m.len()),Self::Forward(a)=>Some(a.size)}}
 }
 fn render_draft_files(ui:&MainWindow,state:&MailState){
     ui.global::<MailData>().set_draft_files(model(state.draft_files.iter().map(|f|f.name().into()).collect::<Vec<slint::SharedString>>()));
+}
+fn draft_snapshot(ui:&MainWindow,state:&MailState)->store::LocalDraft{
+    let g=ui.global::<MailData>();
+    store::LocalDraft{to:g.get_draft_to().to_string(),cc:g.get_draft_cc().to_string(),bcc:g.get_draft_bcc().to_string(),subject:g.get_draft_subject().to_string(),body:g.get_draft_body().to_string(),files:state.draft_files.clone(),send_pending:g.get_send_pending()}
+}
+fn flush_draft(ui:&MainWindow,state:&mut MailState)->Result<()>{
+    if state.identity.is_empty(){return Ok(());}
+    let draft=draft_snapshot(ui,state);
+    if state.last_draft.as_ref()!=Some(&draft){
+        store::save_draft(&state.identity,&draft)?;state.last_draft=Some(draft);
+    }
+    Ok(())
+}
+fn restore_draft(ui:&MainWindow,state:&mut MailState){
+    let d=store::load_draft(&state.identity).unwrap_or_default();
+    let g=ui.global::<MailData>();
+    g.set_draft_to(d.to.clone().into());g.set_draft_cc(d.cc.clone().into());g.set_draft_bcc(d.bcc.clone().into());
+    g.set_draft_subject(d.subject.clone().into());g.set_draft_body(d.body.clone().into());g.set_send_pending(d.send_pending);
+    state.draft_files=d.files.clone();state.last_draft=Some(d);
+    render_draft_files(ui,state);
+}
+fn reset_draft(ui:&MainWindow,state:&mut MailState){
+    let g=ui.global::<MailData>();
+    g.set_draft_to("".into());g.set_draft_cc("".into());g.set_draft_bcc("".into());g.set_draft_subject("".into());g.set_draft_body("".into());g.set_send_pending(false);
+    state.draft_files.clear();render_draft_files(ui,state);
 }
 fn check_draft_files(files:&[DraftFile])->Result<()>{
     if files.len()>backend::MAX_OUTGOING_COUNT{return Err("Максимум 8 вложений".into());}
@@ -124,7 +149,7 @@ fn render_mail(ui:&MainWindow,state:&MailState,reset:bool){
     g.set_folder(state.folder as i32);
     g.set_messages(model(state.messages.iter().map(|m|crate::Message{id:m.id.clone().into(),folder:state.folder as i32,sender:m.sender.clone().into(),address:m.address.clone().into(),subject:if m.subject.is_empty(){"(без темы)".into()}else{m.subject.clone().into()},preview:m.preview.clone().into(),body:"".into(),date:format_date(&m.date).into(),attachment:m.attachment,unread:m.unread}).collect()));
     g.set_unread(state.folders.first().and_then(|f|f.unread_count).map(|n|n.min(i32::MAX as u64) as i32).unwrap_or(-1));
-    g.set_more((state.messages.len() as u64)<state.total);
+    g.set_search_active(state.search_active);g.set_more(!state.search_active&&(state.messages.len() as u64)<state.total);
     g.set_status(if state.messages.is_empty(){"Нет писем".into()}else{"".into()});
     if reset{
         g.set_reader_body("".into());g.set_reader_address("".into());g.set_attachments(model(vec![]));g.set_detail_ready(false);g.set_can_mark(false);g.set_reader_id("".into());
@@ -132,7 +157,7 @@ fn render_mail(ui:&MainWindow,state:&MailState,reset:bool){
     }
 }
 fn clear_mail(ui:&MainWindow,state:&MailStateRef){
-    *state.borrow_mut()=MailState::default();render_mail(ui,&state.borrow(),true);render_draft_files(ui,&state.borrow());let g=ui.global::<MailData>();g.set_sent_revision(g.get_sent_revision().wrapping_add(1));
+    let mut state=state.borrow_mut();reset_draft(ui,&mut state);if let Err(e)=flush_draft(ui,&mut state){notice(ui,e);}*state=MailState::default();render_mail(ui,&state,true);let g=ui.global::<MailData>();g.set_sent_revision(g.get_sent_revision().wrapping_add(1));
 }
 enum Data{Bars(backend::BarsSnapshot),Mail(backend::Mailbox)}
 fn apply_data(ui:&MainWindow,s:Service,result:Result<Data>,mail:&MailStateRef){
@@ -142,7 +167,12 @@ fn apply_data(ui:&MainWindow,s:Service,result:Result<Data>,mail:&MailStateRef){
             crate::bars_live::apply(ui,snapshot);set_connected(ui,s,true);set_cached(ui,s,false);set_needs_auth(ui,s,false);set_status(ui,s,"Подключён · HTTP".into());
         }
         Ok(Data::Mail(data))=>{
-            let mut state=mail.borrow_mut();let same=state.identity==data.identity;let draft_files=if same{std::mem::take(&mut state.draft_files)}else{vec![]};*state=MailState{identity:data.identity,folders:data.folders,messages:data.messages,folder:0,total:data.total,attachments:vec![],draft_files};render_draft_files(ui,&state);if !same{let g=ui.global::<MailData>();g.set_sent_revision(g.get_sent_revision().wrapping_add(1));}
+            let mut state=mail.borrow_mut();let same=state.identity==data.identity;
+            if !same{if let Err(e)=flush_draft(ui,&mut state){notice(ui,e);}}
+            let draft_files=if same{std::mem::take(&mut state.draft_files)}else{vec![]};
+            let last_draft=if same{state.last_draft.take()}else{None};
+            *state=MailState{identity:data.identity,folders:data.folders,messages:data.messages,folder:0,total:data.total,attachments:vec![],draft_files,search_active:false,last_draft};
+            if !same{restore_draft(ui,&mut state);}else{render_draft_files(ui,&state);}
             render_mail(ui,&state,true);set_connected(ui,s,true);set_cached(ui,s,false);set_needs_auth(ui,s,false);set_status(ui,s,"Подключена · HTTP".into());
         }
         Err(error)=>{
@@ -157,7 +187,7 @@ fn apply_data(ui:&MainWindow,s:Service,result:Result<Data>,mail:&MailStateRef){
 }
 // Rust callbacks run only on the GUI thread. Background requests return owned
 // plain data through a private callback mailbox, never sharing Slint models.
-enum Completed{Account(Service,Result<Data>,bool,Option<String>),Page(Result<(Vec<backend::Message>,u64,Option<u64>)>,usize,bool),Detail(Result<backend::Detail>,bool),Poll(Result<(Vec<backend::Message>,u64,Option<u64>)>),Download(Result<()>),ReadState(Result<Option<u64>>,String,bool),Send(Result<()>)}
+enum Completed{Search(Result<backend::FolderSearch>),Account(Service,Result<Data>,bool,Option<String>),Page(Result<(Vec<backend::Message>,u64,Option<u64>)>,usize,bool),Detail(Result<backend::Detail>,bool),Poll(Result<(Vec<backend::Message>,u64,Option<u64>)>),Download(Result<()>),ReadState(Result<Option<u64>>,String,bool),Send(Result<()>)}
 fn start_account(ui:&MainWindow,s:Service,login:bool,use_saved:bool,auth:&AuthChannel,tx:&Sender<Completed>){
     let g=ui.global::<AccountData>();
     if busy(ui,s)||login&&g.get_auth_stage()!=0{return;}
@@ -185,7 +215,7 @@ fn page(ui:&MainWindow,s:&MailStateRef,folder:usize,append:bool,tx:&Sender<Compl
     drop(state);
     let g=ui.global::<MailData>();
     if !append{
-        let mut state=s.borrow_mut();state.folder=folder;
+        let mut state=s.borrow_mut();state.folder=folder;state.search_active=false;
         let cached=store::cached_folder(&account,&target);
         let present=cached.is_some();let (rows,total)=cached.unwrap_or_default();
         state.messages=rows;state.total=total;render_mail(ui,&state,true);
@@ -195,6 +225,13 @@ fn page(ui:&MainWindow,s:&MailStateRef,folder:usize,append:bool,tx:&Sender<Compl
     set_busy(ui,Service::Mail,true);g.set_more(false);
     let tx=tx.clone();
     std::thread::spawn(move||{let _=tx.send(Completed::Page(backend::folder_page(&account,&target,offset),folder,append));});
+}
+fn search(ui:&MainWindow,state:&MailStateRef,query:&str,tx:&Sender<Completed>){
+    if busy(ui,Service::Mail)||needs_auth(ui,Service::Mail)||!connected(ui,Service::Mail){return;}
+    let state=state.borrow();let Some(folder)=state.folders.get(state.folder).cloned()else{return;};let account=state.identity.clone();drop(state);
+    let query=query.trim().to_owned();if query.is_empty(){return;}
+    set_busy(ui,Service::Mail,true);ui.global::<MailData>().set_status("Поиск по папке…".into());let tx=tx.clone();
+    std::thread::spawn(move||{let _=tx.send(Completed::Search(backend::search_folder(&account,&folder,&query)));});
 }
 fn render_detail(ui:&MainWindow,state:&MailStateRef,d:backend::Detail){
     let g=ui.global::<MailData>();
@@ -295,6 +332,14 @@ pub fn init(ui:&MainWindow)->slint::Timer{
         if let Some(sender)=auth_ref.borrow().as_ref(){g.set_auth_stage(1);let _=sender.send(None);}
     });
     let (weak,m,t)=(ui.as_weak(),mail.clone(),tx.clone());
+    ui.global::<MailData>().on_search_folder(move|q|{if let Some(ui)=weak.upgrade(){search(&ui,&m,q.as_str(),&t);}});
+    let (weak,m,t)=(ui.as_weak(),mail.clone(),tx.clone());
+    ui.global::<MailData>().on_exit_search(move||{if let Some(ui)=weak.upgrade(){let folder=m.borrow().folder;page(&ui,&m,folder,false,&t);}});
+    let (weak,m)=(ui.as_weak(),mail.clone());
+    ui.global::<MailData>().on_persist_draft(move||{if let Some(ui)=weak.upgrade(){if let Err(e)=flush_draft(&ui,&mut m.borrow_mut()){notice(&ui,e);}}});
+    let (weak,m)=(ui.as_weak(),mail.clone());
+    ui.global::<MailData>().on_discard_draft(move||{if let Some(ui)=weak.upgrade(){if ui.global::<MailData>().get_sending(){return;}let mut state=m.borrow_mut();reset_draft(&ui,&mut state);if let Err(e)=flush_draft(&ui,&mut state){notice(&ui,e);}}});
+    let (weak,m,t)=(ui.as_weak(),mail.clone(),tx.clone());
     ui.global::<MailData>().on_open_folder(move|i|{if let Some(ui)=weak.upgrade(){if i>=0{page(&ui,&m,i as usize,false,&t);}}});
     let (weak,m,t)=(ui.as_weak(),mail.clone(),tx.clone());
     ui.global::<MailData>().on_more_messages(move||{if let Some(ui)=weak.upgrade(){let folder=m.borrow().folder;page(&ui,&m,folder,true,&t);}});
@@ -312,9 +357,12 @@ pub fn init(ui:&MainWindow)->slint::Timer{
     let (weak,m,t)=(ui.as_weak(),mail.clone(),tx.clone());
     ui.global::<MailData>().on_send_text(move|to,cc,bcc,subject,body|{
         let Some(ui)=weak.upgrade()else{return;};if busy(&ui,Service::Mail)||needs_auth(&ui,Service::Mail)||!connected(&ui,Service::Mail){return;}
-        let state=m.borrow();let account=state.identity.clone();let files=state.draft_files.clone();drop(state);set_busy(&ui,Service::Mail,true);ui.global::<MailData>().set_sending(true);let t=t.clone();
+        let mut state=m.borrow_mut();let g=ui.global::<MailData>();if g.get_send_pending(){notice(&ui,"Проверьте отправленные и черновики перед повторной отправкой.".into());return;}
+        let account=state.identity.clone();let files=state.draft_files.clone();
+        g.set_send_pending(true);if let Err(e)=flush_draft(&ui,&mut state){g.set_send_pending(false);notice(&ui,e);return;}drop(state);
+        set_busy(&ui,Service::Mail,true);g.set_sending(true);let t=t.clone();
         let (to,cc,bcc,subject,body)=(to.to_string(),cc.to_string(),bcc.to_string(),subject.to_string(),body.to_string());
-        std::thread::spawn(move||{let result=load_draft_files(&account,&files).and_then(|files|backend::send_with_files(&account,&to,&cc,&bcc,&subject,&body,files));let _=t.send(Completed::Send(result));});
+        std::thread::spawn(move||{let result=match load_draft_files(&account,&files){Ok(files)=>backend::send_with_files(&account,&to,&cc,&bcc,&subject,&body,files),Err(e)=>Err(e)};let _=t.send(Completed::Send(result));});
     });
     let (weak,m)=(ui.as_weak(),mail.clone());
     ui.global::<MailData>().on_add_files(move||{
@@ -337,18 +385,29 @@ pub fn init(ui:&MainWindow)->slint::Timer{
     ui.global::<MailData>().on_prepare_reply(move|forward|{
         let Some(ui)=weak.upgrade()else{return false;};if busy(&ui,Service::Mail){return false;}
         let mut state=m.borrow_mut();
+        if !draft_snapshot(&ui,&state).empty(){notice(&ui,"Сначала завершите или удалите текущий черновик.".into());return false;}
         let files=if forward{state.attachments.iter().cloned().map(DraftFile::Forward).collect()}else{vec![]};
         if let Err(e)=check_draft_files(&files){notice(&ui,e);return false;}
         state.draft_files=files;render_draft_files(&ui,&state);true
     });
+    let (weak,m)=(ui.as_weak(),mail.clone());
+    ui.global::<MailData>().on_acknowledge_send(move||{if let Some(ui)=weak.upgrade(){if ui.global::<MailData>().get_sending(){return;}ui.global::<MailData>().set_send_pending(false);if let Err(e)=flush_draft(&ui,&mut m.borrow_mut()){notice(&ui,e);}}});
     let (weak,m,a,poll_tx)=(ui.as_weak(),mail.clone(),auth.clone(),tx.clone());
-    let mut last_mail=Instant::now();let mut was_busy=false;let mut backoff=Duration::ZERO;
+    let mut last_mail=Instant::now();let mut was_busy=false;let mut backoff=Duration::ZERO;let mut draft_tick=Instant::now();let mut draft_error=false;
     let timer=slint::Timer::default();
     timer.start(slint::TimerMode::Repeated,Duration::from_millis(40),move||{
         let Some(ui)=weak.upgrade()else{return;};
         while let Ok(done)=rx.try_recv(){
             if !matches!(&done,Completed::Account(Service::Bars,..)){last_mail=Instant::now();}
             match done{
+                Completed::Search(result)=>{
+                    set_busy(&ui,Service::Mail,false);let g=ui.global::<MailData>();
+                    match result{
+                        Ok(found)=>{let mut state=m.borrow_mut();state.search_active=true;state.total=found.messages.len() as u64;state.messages=found.messages;render_mail(&ui,&state,true);
+                            g.set_status(format!("{} совпадений · проверено {} из {}{}",state.total,found.scanned,found.total,if found.complete{""}else{" · поиск неполный"}).into());set_cached(&ui,Service::Mail,false);}
+                        Err(e)=>{g.set_status(readable_error(&e).into());if expired(&e){set_needs_auth(&ui,Service::Mail,true);set_cached(&ui,Service::Mail,true);}}
+                    }
+                }
                 Completed::Account(s,result,login,warning)=>{
                     if login{ui.global::<AccountData>().set_auth_stage(0);ui.global::<AccountData>().set_auth_service(0);*a.borrow_mut()=None;}
                     apply_data(&ui,s,result,&m);if let Some(w)=warning{notice(&ui,w);}
@@ -371,7 +430,7 @@ pub fn init(ui:&MainWindow)->slint::Timer{
                         Ok((rows,total,count))=>{
                             backoff=Duration::ZERO;let mut state=m.borrow_mut();
                             if let Some(inbox)=state.folders.first_mut(){inbox.unread_count=count;}
-                            if state.folder==0{
+                            if state.folder==0&&!state.search_active{
                                 let selected=g.get_reader_id();state.messages=merge_inbox(rows,&state.messages,selected.as_str());state.total=total;
                                 render_mail(&ui,&state,false);
                                 g.set_poll_index(state.messages.iter().position(|msg|msg.id==selected.as_str()).map(|i|i as i32).unwrap_or(-1));
@@ -399,7 +458,12 @@ pub fn init(ui:&MainWindow)->slint::Timer{
                 }
                 Completed::Send(result)=>{
                     set_busy(&ui,Service::Mail,false);ui.global::<MailData>().set_sending(false);
-                    match result{Ok(())=>{let mut state=m.borrow_mut();state.draft_files.clear();render_draft_files(&ui,&state);let g=ui.global::<MailData>();g.set_sent_revision(g.get_sent_revision().wrapping_add(1));notice(&ui,"Письмо отправлено".into());},Err(e)=>notice(&ui,readable_error(&e))}
+                    match result{Ok(())=>{let mut state=m.borrow_mut();reset_draft(&ui,&mut state);let g=ui.global::<MailData>();g.set_sent_revision(g.get_sent_revision().wrapping_add(1));match flush_draft(&ui,&mut state){Ok(())=>notice(&ui,"Письмо отправлено".into()),Err(e)=>notice(&ui,format!("Письмо отправлено, но не удалось удалить локальный черновик: {e}"))}},Err(e)=>{
+                        // Only unknown delivery or partial server draft failures need a manual acknowledgement.
+                        let pending=e.contains("Check Sent Items")||e.contains("check Drafts")||e.contains("Check Drafts");
+                        ui.global::<MailData>().set_send_pending(pending);
+                        let _=flush_draft(&ui,&mut m.borrow_mut());notice(&ui,readable_error(&e));
+                    }}
                 }
                 Completed::Detail(result,has_cache)=>{
                     set_busy(&ui,Service::Mail,false);let g=ui.global::<MailData>();
@@ -410,6 +474,10 @@ pub fn init(ui:&MainWindow)->slint::Timer{
                 }
             }
         }
+        if draft_tick.elapsed()>=Duration::from_secs(1){
+            draft_tick=Instant::now();
+            match flush_draft(&ui,&mut m.borrow_mut()){Ok(())=>draft_error=false,Err(e)=>{if !draft_error{notice(&ui,e);draft_error=true;}}}
+        }
         let current_busy=busy(&ui,Service::Mail);
         if was_busy&&!current_busy{last_mail=Instant::now();}
         was_busy=current_busy;
@@ -419,7 +487,7 @@ pub fn init(ui:&MainWindow)->slint::Timer{
         }
     });
     if let Some(snapshot)=store::cached_bars(){crate::bars_live::apply(ui,snapshot);set_connected(ui,Service::Bars,true);set_cached(ui,Service::Bars,true);}
-    if let Some(data)=store::cached_mailbox(){let mut state=mail.borrow_mut();*state=MailState{identity:data.identity,folders:data.folders,messages:data.messages,folder:0,total:data.total,attachments:vec![],draft_files:vec![]};render_mail(ui,&state,true);set_connected(ui,Service::Mail,true);set_cached(ui,Service::Mail,true);}
+    if let Some(data)=store::cached_mailbox(){let mut state=mail.borrow_mut();*state=MailState{identity:data.identity,folders:data.folders,messages:data.messages,folder:0,total:data.total,attachments:vec![],draft_files:vec![],search_active:false,last_draft:None};restore_draft(ui,&mut state);render_mail(ui,&state,true);set_connected(ui,Service::Mail,true);set_cached(ui,Service::Mail,true);}
     for s in [Service::Bars,Service::Mail]{update_remembered(ui,s);let saved=backend::saved(s);set_needs_auth(ui,s,!saved);if saved||(s==Service::Mail&&connected(ui,s)&&store::credentials(s).is_some()){start_account(ui,s,false,false,&auth,&tx);}else if connected(ui,s){set_status(ui,s,"Кэш · войдите снова".into());}}
     timer
 }

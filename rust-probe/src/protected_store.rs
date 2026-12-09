@@ -54,6 +54,27 @@ pub fn save_credentials(s:Service,account:&str,password:&str)->Result<()>{
 }
 pub fn forget_credentials(_:Service)->Result<()> {let _guard=LOCK.lock().unwrap();remove(SHARED)?;remove(&credential_name(Service::Bars))?;remove(&credential_name(Service::Mail))}
 pub fn clear(s:Service)->Result<()> {let _guard=LOCK.lock().unwrap();remove(&cache_name(s))}
+// Drafts are independent of the read cache and scoped to the verified mailbox hash.
+#[derive(Clone,Debug,Serialize,Deserialize,PartialEq,Eq)]
+pub enum DraftFile{Local(PathBuf),Forward(crate::authenticated::Attachment)}
+#[derive(Clone,Debug,Default,Serialize,Deserialize,PartialEq,Eq)]
+pub struct LocalDraft{
+    pub to:String,pub cc:String,pub bcc:String,pub subject:String,pub body:String,pub files:Vec<DraftFile>,
+    #[serde(default)] pub send_pending:bool,
+}
+impl LocalDraft{
+    pub fn empty(&self)->bool{self.to.is_empty()&&self.cc.is_empty()&&self.bcc.is_empty()&&self.subject.is_empty()&&self.body.is_empty()&&self.files.is_empty()&&!self.send_pending}
+}
+fn draft_name(identity:&str)->Result<String>{
+    if identity.len()!=64||!identity.bytes().all(|b|b.is_ascii_hexdigit()){return Err("Invalid mailbox identity.".into());}
+    Ok(format!("mail-draft-v1-{}",identity.to_ascii_lowercase()))
+}
+pub fn load_draft(identity:&str)->Option<LocalDraft>{let _guard=LOCK.lock().ok()?;read(&draft_name(identity).ok()?)}
+pub fn save_draft(identity:&str,draft:&LocalDraft)->Result<()>{
+    let _guard=LOCK.lock().map_err(|_|"Local storage unavailable.")?;
+    let name=draft_name(identity)?;
+    if draft.empty(){remove(&name)}else{write(&name,draft)}
+}
 pub fn cached_bars()->Option<BarsSnapshot>{let _guard=LOCK.lock().ok()?;read(&cache_name(Service::Bars))}
 pub(crate) fn cache_bars(snapshot:&BarsSnapshot){let _guard=LOCK.lock().unwrap();let _=write(&cache_name(Service::Bars),snapshot);}
 #[derive(Clone,Serialize,Deserialize)]
@@ -129,6 +150,13 @@ mod tests{
         assert_ne!(sealed,plain);
         assert_eq!(session::dpapi(&mut sealed,false).unwrap(),plain);
         plain.fill(0);
+    }
+    #[test] fn draft_identity_cannot_escape_storage(){
+        assert!(draft_name("../other").is_err());
+        assert_ne!(draft_name(&"a".repeat(64)).unwrap(),draft_name(&"b".repeat(64)).unwrap());
+        let d=LocalDraft{subject:"Тест".into(),files:vec![DraftFile::Local(PathBuf::from("a.txt"))],..Default::default()};
+        let decoded:LocalDraft=serde_json::from_slice(&serde_json::to_vec(&d).unwrap()).unwrap();
+        assert_eq!(d,decoded);assert!(!d.empty());assert!(LocalDraft::default().empty());
     }
     #[test] fn page_cache_merges_without_duplicates(){
         let f=Folder{id:"inbox".into(),name:"Inbox".into(),glyph:"inbox".into(),distinguished:true,items:false,unread_count:None};

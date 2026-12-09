@@ -21,6 +21,18 @@ export global MailData {
     callback download(string);
     callback set-read(string,bool);
     callback send-text(string,string,string,string,string);
+    in-out property <string> draft-to:"";
+    in-out property <string> draft-cc:"";
+    in-out property <string> draft-bcc:"";
+    in-out property <string> draft-subject:"";
+    in-out property <string> draft-body:"";
+    in property <bool> send-pending:false;
+    callback acknowledge-send();
+    callback persist-draft();
+    callback discard-draft();
+    callback search-folder(string);
+    callback exit-search();
+    in property <bool> search-active:false;
     in property <[string]> draft-files: [];
     in property <bool> sending:false;
     callback add-files();
@@ -69,7 +81,7 @@ export component MailPage inherits Rectangle {
     property <bool> reader-open: false;
     property <bool> composing: false;
     property <int> sent-revision: MailData.sent-revision;
-    changed sent-revision => {root.draft-to="";root.draft-cc="";root.draft-bcc="";root.draft-subject="";root.draft-body="";root.composing=false;root.reader-open=false;}
+    changed sent-revision => {root.composing=false;root.reader-open=false;}
     property <bool> folder-popup: false;
     property <bool> searching: false;
     property <bool> search-visible: root.searching && !root.composing && (root.split || !root.reader-open);
@@ -88,11 +100,11 @@ export component MailPage inherits Rectangle {
     property <bool> read-first: false;
     property <bool> read-third: false;
     property <bool> show-copies: false;
-    property <string> draft-to: "";
-    property <string> draft-cc: "";
-    property <string> draft-bcc: "";
-    property <string> draft-subject: "";
-    property <string> draft-body: "";
+
+
+
+
+
     property <bool> draft-attachment: false;
     property <[Folder]> demo-folders: [
         {name:"Входящие",glyph:"inbox"},{name:"Черновики",glyph:"draft"},
@@ -113,11 +125,11 @@ export component MailPage inherits Rectangle {
     property <Message> current: root.messages[max(0,root.selected)];
     pure function matches(i: int) -> bool {
         return root.messages[i].folder == root.folder &&
-            (root.query.is-empty || (root.messages[i].sender + " " + root.messages[i].subject + " " + root.messages[i].preview).to-lowercase().replace-all(root.query.to-lowercase(),"") != (root.messages[i].sender + " " + root.messages[i].subject + " " + root.messages[i].preview).to-lowercase());
+            (MailData.search-active || root.query.is-empty || (root.messages[i].sender + " " + root.messages[i].subject + " " + root.messages[i].preview).to-lowercase().replace-all(root.query.to-lowercase(),"") != (root.messages[i].sender + " " + root.messages[i].subject + " " + root.messages[i].preview).to-lowercase());
     }
     function select-folder(i: int) {
         if(AccountData.live && AccountData.mail-busy){return;}
-        root.folder=i;root.folder-popup=false;root.selected=-1;root.reader-open=false;root.composing=false;
+        root.folder=i;root.query="";root.folder-popup=false;root.selected=-1;root.reader-open=false;root.composing=false;
         if(AccountData.live){MailData.open-folder(i);}
     }
     function open-message(i: int) {
@@ -132,9 +144,9 @@ export component MailPage inherits Rectangle {
     }
     function reply-message(forward: bool) {
         if AccountData.live && !MailData.prepare-reply(forward){return;}
-        root.draft-to=forward?"":(AccountData.live?MailData.reader-address:root.current.address);root.draft-cc="";root.draft-bcc="";
-        root.draft-subject=(forward?"Fwd: ":"Re: ")+root.current.subject;
-        root.draft-body="\n\n---\n"+(AccountData.live?MailData.reader-body:root.current.body);
+        MailData.draft-to=forward?"":(AccountData.live?MailData.reader-address:root.current.address);MailData.draft-cc="";MailData.draft-bcc="";
+        MailData.draft-subject=(forward?"Fwd: ":"Re: ")+root.current.subject;
+        MailData.draft-body="\n\n---\n"+(AccountData.live?MailData.reader-body:root.current.body);
         root.new-message();
     }
 
@@ -145,14 +157,16 @@ export component MailPage inherits Rectangle {
             Heading{text:"Почта";}
             if AccountData.live && AccountData.mail-cached: Text{text:"Кэш";font-size:11px;color:Theme.muted;vertical-alignment:center;}
             Rectangle{horizontal-stretch:1;}
-            ToolButton{glyph:"search";hint:"Поиск по папке";plain:true;active:root.searching;activated=>{root.dismiss-popup();if(!root.split&&root.reader-open){root.reader-open=false;root.composing=false;root.searching=true;}else{root.searching=!root.searching;if(!root.searching){root.query="";}}}}
+            ToolButton{glyph:"search";hint:"Поиск по папке";plain:true;enabled:!AccountData.mail-busy;active:root.searching;activated=>{root.dismiss-popup();if(MailData.search-active){MailData.exit-search();root.query="";root.searching=false;return;}if(!root.split&&root.reader-open){root.reader-open=false;root.composing=false;root.searching=true;}else{root.searching=!root.searching;if(!root.searching){root.query="";}}}}
             ToolButton{glyph:"compose";label:root.width>=460px?"Написать":"";hint:"Написать письмо";enabled:!AccountData.live||(!AccountData.mail-busy&&!AccountData.mail-needs-auth&&DemoSession.mail-connected);activated=>{root.new-message();}}
             ToolButton{glyph:"refresh";hint:"Обновить почту";plain:true;enabled:!AccountData.mail-busy;activated=>{if(AccountData.live){AccountData.refresh(2);}else{DemoSession.notice="Почта обновлена (демо)";}}}
             ToolButton{glyph:"user";hint:"Учётная запись";plain:true;activated=>{DemoSession.notice=AccountData.live?AccountData.mail-status:"Демонстрационная учётная запись";}}
         }
-        if root.search-visible: LineEdit {
-            x:0px;y:34px;width:parent.width;height:30px;text<=>root.query;
-            placeholder-text:"Поиск по текущей папке";
+        if root.search-visible: HorizontalLayout {
+            x:0px;y:34px;width:parent.width;height:30px;spacing:4px;
+            LineEdit{text<=>root.query;enabled:!AccountData.mail-busy;placeholder-text:"Поиск по текущей папке";accepted=>{if AccountData.live && !root.query.is-empty{MailData.search-folder(root.query);}}}
+            if AccountData.live: ToolButton{glyph:"search";label:"В папке";hint:"Искать также в ещё не загруженных письмах";enabled:!AccountData.mail-busy&&!AccountData.mail-needs-auth&&!root.query.is-empty;activated=>{MailData.search-folder(root.query);}}
+            if AccountData.live && MailData.search-active: ToolButton{glyph:"close";hint:"Закрыть результаты поиска";enabled:!AccountData.mail-busy;activated=>{root.query="";MailData.exit-search();}}
         }
         content := Rectangle {
             x:0px;y:root.search-visible?70px:36px;width:parent.width;height:max(1px,parent.height - self.y);
@@ -193,10 +207,10 @@ export component MailPage inherits Rectangle {
                     x:1px;y:35px;width:parent.width - 2px;height:max(1px,parent.height - 36px);
                     VerticalLayout {
                         spacing:0px;
-                        if !AccountData.live && root.folder==1: Rectangle {
+                        if (!AccountData.live && root.folder==1) || (AccountData.live && root.folders[root.folder].glyph=="draft" && !MailData.search-active && (!MailData.draft-subject.is-empty || !MailData.draft-body.is-empty || !MailData.draft-to.is-empty || MailData.draft-files.length>0 || MailData.send-pending)): Rectangle {
                             height:54px;background:touch.has-hover?Theme.hover:Theme.canvas;
-                            Text{x:9px;y:8px;width:parent.width - 18px;text:root.draft-subject.is-empty?"Новое письмо":root.draft-subject;color:Theme.text;overflow:elide;font-size:12px;}
-                            Text{x:9px;y:29px;text:"Открыть черновик";color:Theme.muted;font-size:11px;}
+                            Text{x:9px;y:8px;width:parent.width - 18px;text:MailData.draft-subject.is-empty?"Новое письмо":MailData.draft-subject;color:Theme.text;overflow:elide;font-size:12px;}
+                            Text{x:9px;y:29px;text:AccountData.live?"Локальный черновик":"Открыть черновик";color:Theme.muted;font-size:11px;}
                             touch:=TouchArea{mouse-cursor:pointer;clicked=>{root.new-message();}}
                         }
                         for m[i] in root.messages: MessageRow {
@@ -265,24 +279,25 @@ export component MailPage inherits Rectangle {
                         padding:8px;spacing:6px;
                         HorizontalLayout {
                             height:28px;spacing:4px;
-                            ToolButton{glyph:"prev";hint:"Сохранить черновик в памяти и закрыть";enabled:!MailData.sending;plain:true;activated=>{root.composing=false;root.reader-open=false;}}
+                            ToolButton{glyph:"prev";hint:"Сохранить черновик и закрыть";enabled:!MailData.sending;plain:true;activated=>{if AccountData.live{MailData.persist-draft();}root.composing=false;root.reader-open=false;}}
                             Heading{text:"Новое письмо";}
                             Rectangle{horizontal-stretch:1;}
-                            ToolButton{glyph:"send";label:AccountData.live?(MailData.sending?"Отправка…":"Отправить"):"Демо";hint:"Отправить письмо";enabled:!root.draft-to.is-empty&&(!AccountData.live||(!AccountData.mail-busy&&!AccountData.mail-needs-auth));activated=>{if AccountData.live{MailData.send-text(root.draft-to,root.draft-cc,root.draft-bcc,root.draft-subject,root.draft-body);}else{DemoSession.notice="Демо: письмо не отправлялось. Черновик сохранён.";root.composing=false;root.reader-open=false;}}}
+                            ToolButton{glyph:"send";label:AccountData.live?(MailData.sending?"Отправка…":"Отправить"):"Демо";hint:"Отправить письмо";enabled:!MailData.draft-to.is-empty&&(!AccountData.live||(!AccountData.mail-busy&&!AccountData.mail-needs-auth&&!MailData.send-pending));activated=>{if AccountData.live{MailData.send-text(MailData.draft-to,MailData.draft-cc,MailData.draft-bcc,MailData.draft-subject,MailData.draft-body);}else{DemoSession.notice="Демо: письмо не отправлялось. Черновик сохранён.";root.composing=false;root.reader-open=false;}}}
                         }
                         ScrollView {
                             vertical-stretch:1; horizontal-scrollbar-policy:always-off;
                             VerticalLayout {
                                 spacing:6px;padding-right:6px;
                                 Rule{}
-                                LineEdit{enabled:!MailData.sending;text<=>root.draft-to;placeholder-text:"Кому";}
+                                if AccountData.live && MailData.send-pending: VerticalLayout{spacing:3px;Text{text:"Предыдущая отправка не подтверждена. Проверьте отправленные и черновики.";wrap:word-wrap;color:Theme.muted;font-size:12px;}ToolButton{label:"Проверено · разрешить отправку";enabled:!MailData.sending;activated=>{MailData.acknowledge-send();}}}
+                                LineEdit{enabled:!MailData.sending;text<=>MailData.draft-to;placeholder-text:"Кому";}
                                 HorizontalLayout {
-                                    LineEdit{enabled:!MailData.sending;text<=>root.draft-subject;placeholder-text:"Тема";horizontal-stretch:1;}
+                                    LineEdit{enabled:!MailData.sending;text<=>MailData.draft-subject;placeholder-text:"Тема";horizontal-stretch:1;}
                                     ToolButton{label:"Копии";plain:true;active:root.show-copies;activated=>{root.show-copies=!root.show-copies;}}
                                 }
-                                if root.show-copies: LineEdit{enabled:!MailData.sending;text<=>root.draft-cc;placeholder-text:"Копия";}
-                                if root.show-copies: LineEdit{enabled:!MailData.sending;text<=>root.draft-bcc;placeholder-text:"Скрытая копия";}
-                                TextEdit{read-only:MailData.sending;text<=>root.draft-body;vertical-stretch:1;min-height:88px;}
+                                if root.show-copies: LineEdit{enabled:!MailData.sending;text<=>MailData.draft-cc;placeholder-text:"Копия";}
+                                if root.show-copies: LineEdit{enabled:!MailData.sending;text<=>MailData.draft-bcc;placeholder-text:"Скрытая копия";}
+                                TextEdit{read-only:MailData.sending;text<=>MailData.draft-body;vertical-stretch:1;min-height:88px;}
                                 HorizontalLayout {
                                     height:28px;spacing:4px;
                                     ToolButton{glyph:"attachment";enabled:!AccountData.live||!AccountData.mail-busy;hint:"Добавить файлы";plain:true;active:!AccountData.live&&root.draft-attachment;activated=>{if AccountData.live{MailData.add-files();}else{root.draft-attachment=!root.draft-attachment;}}}
@@ -291,6 +306,7 @@ export component MailPage inherits Rectangle {
                                 }
                                 if AccountData.live: VerticalLayout{
                                     spacing:2px;
+                                    ToolButton{glyph:"trash";label:"Удалить локальный черновик";enabled:!MailData.sending;activated=>{MailData.discard-draft();root.composing=false;root.reader-open=false;}}
                                     for file[i] in MailData.draft-files: HorizontalLayout{
                                         height:30px;spacing:5px;
                                         Rectangle{width:20px;height:30px;Icon{glyph:"attachment";width:16px;height:16px;x:2px;y:7px;}}

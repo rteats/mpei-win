@@ -210,6 +210,35 @@ pub fn mailbox(prompt:Option<&mut dyn AuthPrompt>)->Result<Mailbox>{
         let id=expected_mail_identity()?;mail_read(&id,fetch)
     }
 }
+pub struct FolderSearch{pub messages:Vec<Message>,pub scanned:u64,pub total:u64,pub complete:bool}
+fn matches_summary(m:&Message,query:&str)->bool{
+    [&m.sender,&m.address,&m.subject,&m.preview].iter().any(|field|field.to_lowercase().contains(query))
+}
+// Search uses verified list requests rather than guessing an undocumented OWA
+// indexed-search shape. It never writes search results into normal folder caches.
+pub fn search_folder(account:&str,folder:&Folder,query:&str)->Result<FolderSearch>{
+    let query=query.trim().to_lowercase();
+    if query.is_empty()||query.chars().count()>250{return Err("Enter a search term (1–250 characters).".into());}
+    mail_read(account,|probe,id|{
+        let mut scanned=0u64;let mut total=0u64;let mut messages=vec![];let mut complete=false;
+        let mut seen=std::collections::HashSet::new();let started=std::time::Instant::now();
+        for _ in 0..20{
+            if started.elapsed()>=std::time::Duration::from_secs(30){break;}
+            let (rows,n)=conversations(probe,folder,scanned)?;total=n;
+            if rows.is_empty(){complete=scanned>=total;break;}
+            let count=rows.len() as u64;
+            let mut fresh=0;
+            for row in rows{
+                if seen.insert(row.id.clone()){fresh+=1;if matches_summary(&row,&query){messages.push(row);}}
+            }
+            scanned+=count;
+            if fresh==0{break;}
+            if scanned>=total{complete=true;break;}
+        }
+        save_mail(probe,id)?;
+        Ok(FolderSearch{messages,scanned,total,complete})
+    })
+}
 pub fn folder_page(account:&str,folder:&Folder,offset:u64)->Result<(Vec<Message>,u64,Option<u64>)>{
     mail_read(account,|probe,identity|{
         let result=conversations(probe,folder,offset)?;
@@ -217,7 +246,7 @@ pub fn folder_page(account:&str,folder:&Folder,offset:u64)->Result<(Vec<Message>
         save_mail(probe,identity)?;store::cache_page(identity,folder,offset,&result,count);Ok((result.0,result.1,count))
     })
 }
-#[derive(Clone,Serialize,Deserialize)]
+#[derive(Clone,Debug,Serialize,Deserialize,PartialEq,Eq)]
 pub struct Attachment {pub id:String,pub name:String,pub size:u64}
 #[derive(Clone,Serialize,Deserialize)]
 pub struct Detail {pub body:String,pub address:String,#[serde(default)] pub attachments:Vec<Attachment>}
@@ -376,6 +405,10 @@ pub fn send_text(account:&str,to:&str,cc:&str,bcc:&str,subject:&str,body:&str)->
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn summary_search_is_case_insensitive(){
+        let m=Message{id:"x".into(),sender:"Иванов".into(),address:"".into(),subject:"Экзамен".into(),preview:"Материалы".into(),date:"".into(),unread:false,attachment:false,item:false};
+        assert!(matches_summary(&m,"экзамен"));assert!(matches_summary(&m,"иванов"));assert!(!matches_summary(&m,"нет"));
+    }
     #[test] fn recovery_is_bounded_and_only_for_session_errors(){
         let now=std::time::Instant::now();let mut gate=RecoveryGate::default();
         assert!(gate.begin(now));assert!(!gate.begin(now+std::time::Duration::from_secs(30)));
