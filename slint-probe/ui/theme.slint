@@ -4,7 +4,6 @@ export global Theme {
     in-out property <int> mode: 0; // system, light, dark
     in property <bool> system-dark: false;
     out property <bool> dark: Theme.mode == 2 || (Theme.mode == 0 && Theme.system-dark);
-    changed system-dark => { if(Theme.mode==0){Palette.color-scheme=Theme.system-dark?ColorScheme.dark:ColorScheme.light;} }
     out property <color> scrim: #00000066;
     out property <color> canvas: Theme.dark ? #141414 : #f5f5f5;
     out property <color> table: Theme.dark ? #171717 : #eeeeee;

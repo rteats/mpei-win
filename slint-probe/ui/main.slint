@@ -43,6 +43,8 @@ export component MainWindow inherits Window {
         root.dismiss-popup();
         root.active-page=page;
     }
+    property <bool> system-theme-dark: Theme.system-dark;
+    changed system-theme-dark => { if(Theme.mode==0){Theme.set-mode(0);} }
     init => { Theme.set-mode(0); }
 
     Rectangle {
