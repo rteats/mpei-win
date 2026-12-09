@@ -153,6 +153,16 @@ pub(crate) fn update_read(account:&str,id:&str,read:bool,unread:Option<u64>){
         save_mail(&c);
     }
 }
+pub(crate) fn invalidate_moved_message(account:&str,m:&Message,source:&Folder,dest:&Folder,unread:Option<u64>){
+    let _guard=LOCK.lock().unwrap();
+    if let Some(mut c)=mail_cache().filter(|c|c.identity==account){
+        // A move may change an item ID, or split/merge a conversation. Do not
+        // fabricate destination records. Invalidate those pages and the detail.
+        c.pages.remove(&key(source));c.pages.remove(&key(dest));c.details.remove(&message_key(m));
+        if let Some(inbox)=c.folders.first_mut(){inbox.unread_count=unread;}
+        save_mail(&c);
+    }
+}
 pub fn cached_detail(account:&str,m:&Message)->Option<Detail>{
     let _guard=LOCK.lock().ok()?;mail_cache().filter(|c|c.identity==account)?.details.remove(&message_key(m))
 }

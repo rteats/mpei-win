@@ -78,3 +78,12 @@ HTTP/DPAPI implementation is in `rust-probe/src`, used by the original CLI
 and the Slint app via a library dependency.
 
 Planned before release: [shared design language consistency audit](../docs/design/README.md#planned--design-consistency-pass-before-release) across all screens, themes and sizes.
+
+Mailbox management: the reader's folder action chooses a discovered destination,
+including Archive and Deleted Items. An explicit confirmation performs a one-time
+move (individual items use MoveItem; conversations use ApplyConversationAction
+with the current folder and a server-supplied timestamp). No permanent deletion,
+future-message rule, or automatic write retries. Confirmed moves invalidate the
+affected folder caches and refresh the source. The OWA JSON mapping is based on
+the documented Exchange conversation/move operations, not a captured Android
+request; live validation is pending.

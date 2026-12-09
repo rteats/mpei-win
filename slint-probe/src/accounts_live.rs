@@ -148,6 +148,9 @@ fn render_mail(ui:&MainWindow,state:&MailState,reset:bool){
     let g=ui.global::<MailData>();
     g.set_folders(model(state.folders.iter().map(|f|crate::Folder{name:f.name.clone().into(),glyph:f.glyph.clone().into()}).collect()));
     g.set_folder(state.folder as i32);
+    g.set_move_folders(model(state.folders.iter().map(|f|slint::SharedString::from(f.name.as_str())).collect()));
+    g.set_archive_index(state.folders.iter().position(|f|f.glyph=="archive").map(|i|i as i32).unwrap_or(-1));
+    g.set_trash_index(state.folders.iter().position(|f|f.distinguished&&f.id=="deleteditems").map(|i|i as i32).unwrap_or(-1));
     g.set_messages(model(state.messages.iter().map(|m|crate::Message{id:m.id.clone().into(),folder:state.folder as i32,sender:m.sender.clone().into(),address:m.address.clone().into(),subject:if m.subject.is_empty(){"(без темы)".into()}else{m.subject.clone().into()},preview:single_line(&m.preview).into(),body:"".into(),date:format_date(&m.date).into(),attachment:m.attachment,unread:m.unread}).collect()));
     g.set_unread(state.folders.first().and_then(|f|f.unread_count).map(|n|n.min(i32::MAX as u64) as i32).unwrap_or(-1));
     g.set_search_active(state.search_active);g.set_more(!state.search_active&&(state.messages.len() as u64)<state.total);
@@ -188,7 +191,7 @@ fn apply_data(ui:&MainWindow,s:Service,result:Result<Data>,mail:&MailStateRef){
 }
 // Rust callbacks run only on the GUI thread. Background requests return owned
 // plain data through a private callback mailbox, never sharing Slint models.
-enum Completed{Search(Result<backend::FolderSearch>),Account(Service,Result<Data>,bool,Option<String>),Page(Result<(Vec<backend::Message>,u64,Option<u64>)>,usize,bool),Detail(Result<backend::Detail>,bool),Poll(Result<(Vec<backend::Message>,u64,Option<u64>)>),Download(Result<(String,String,std::path::PathBuf)>),ReadState(Result<Option<u64>>,String,bool),Send(Result<()>)}
+enum Completed{Move(Result<Option<u64>>,usize),Search(Result<backend::FolderSearch>),Account(Service,Result<Data>,bool,Option<String>),Page(Result<(Vec<backend::Message>,u64,Option<u64>)>,usize,bool),Detail(Result<backend::Detail>,bool),Poll(Result<(Vec<backend::Message>,u64,Option<u64>)>),Download(Result<(String,String,std::path::PathBuf)>),ReadState(Result<Option<u64>>,String,bool),Send(Result<()>)}
 fn start_account(ui:&MainWindow,s:Service,login:bool,use_saved:bool,auth:&AuthChannel,tx:&Sender<Completed>){
     let g=ui.global::<AccountData>();
     if busy(ui,s)||login&&g.get_auth_stage()!=0{return;}
@@ -381,6 +384,20 @@ pub fn init(ui:&MainWindow)->slint::Timer{
     let (weak,m)=(ui.as_weak(),mail.clone());
     ui.global::<MailData>().on_open_attachment(move|id|{if let Some(ui)=weak.upgrade(){open_attachment(&ui,&m,id.as_str());}});
     let (weak,m,t)=(ui.as_weak(),mail.clone(),tx.clone());
+    ui.global::<MailData>().on_move_message(move|id,dest|{
+        let Some(ui)=weak.upgrade()else{return;};
+        if busy(&ui,Service::Mail)||needs_auth(&ui,Service::Mail)||!connected(&ui,Service::Mail)||dest<0{return;}
+        let state=m.borrow();
+        let source_index=state.folder;
+        if dest as usize==source_index||ui.global::<MailData>().get_reader_id().as_str()!=id.as_str(){return;}
+        let Some(source)=state.folders.get(source_index).cloned()else{return;};
+        let Some(target)=state.folders.get(dest as usize).cloned()else{return;};
+        let Some(msg)=state.messages.iter().find(|msg|msg.id==id.as_str()).cloned()else{return;};
+        let account=state.identity.clone();drop(state);
+        set_busy(&ui,Service::Mail,true);let t=t.clone();
+        std::thread::spawn(move||{let result=backend::move_message(&account,&msg,&source,&target);let _=t.send(Completed::Move(result,source_index));});
+    });
+    let (weak,m,t)=(ui.as_weak(),mail.clone(),tx.clone());
     ui.global::<MailData>().on_set_read(move|id,read|{
         let Some(ui)=weak.upgrade()else{return;};if busy(&ui,Service::Mail)||needs_auth(&ui,Service::Mail)||!connected(&ui,Service::Mail){return;}
         let state=m.borrow();let Some(msg)=state.messages.iter().find(|msg|msg.id==id.as_str()&&!msg.item).cloned()else{return;};let account=state.identity.clone();drop(state);
@@ -433,6 +450,20 @@ pub fn init(ui:&MainWindow)->slint::Timer{
         while let Ok(done)=rx.try_recv(){
             if !matches!(&done,Completed::Account(Service::Bars,..)){last_mail=Instant::now();}
             match done{
+                Completed::Move(result,folder)=>{
+                    set_busy(&ui,Service::Mail,false);
+                    match result{
+                        Ok(count)=>{
+                            let mut state=m.borrow_mut();
+                            if let Some(inbox)=state.folders.first_mut(){inbox.unread_count=count;}
+                            state.messages.clear();state.total=0;state.search_active=false;state.attachments.clear();
+                            render_mail(&ui,&state,true);drop(state);
+                            notice(&ui,"Перемещено. Обновление папки…".into());
+                            page(&ui,&m,folder,false,&poll_tx);
+                        }
+                        Err(e)=>{if expired(&e){set_needs_auth(&ui,Service::Mail,true);set_cached(&ui,Service::Mail,true);}notice(&ui,readable_error(&e));}
+                    }
+                }
                 Completed::Search(result)=>{
                     set_busy(&ui,Service::Mail,false);let g=ui.global::<MailData>();g.set_search_running(false);
                     match result{

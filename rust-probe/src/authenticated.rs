@@ -356,6 +356,42 @@ pub fn download_attachment(account:&str,a:&Attachment)->Result<Vec<u8>>{
     save_mail(probe,id)?;Ok(bytes)
     })
 }
+// Use a one-time folder-scoped move. Never use AlwaysMove or permanent deletion.
+fn folder_target(folder:&Folder)->Value{
+    json!({"__type":"TargetFolderId:#Exchange","BaseFolderId":folder.base_id()})
+}
+fn move_request(message:&Message,source:&Folder,dest:&Folder)->Result<(&'static str,Value)>{
+    if message.id.is_empty()||source.id.is_empty()||dest.id.is_empty()||(source.id==dest.id&&source.distinguished==dest.distinguished){
+        return Err("Select a different destination folder.".into());
+    }
+    // Item-list folders expose individual item IDs; conversation lists expose
+    // conversation IDs, which must not be used in a MoveItem request.
+    if message.item{
+        return Ok(("MoveItem",json!({"__type":"MoveItemRequest:#Exchange","ItemIds":[{"__type":"ItemId:#Exchange","Id":message.id}],"ToFolderId":folder_target(dest),"ReturnNewItemIds":true})));
+    }
+    // LastDeliveryTime was supplied by FindConversation, not the local clock.
+    // Avoid including messages that arrive after the displayed conversation.
+    let date=chrono::DateTime::parse_from_rfc3339(&message.date)
+        .map(|v|v.to_rfc3339_opts(chrono::SecondsFormat::Millis,true))
+        .or_else(|_|{
+            let raw=message.date.strip_prefix("/Date(").ok_or(())?;
+            let first=raw.split(['+','-',')']).next().ok_or(())?;
+            let ms=first.parse::<i64>().map_err(|_|())?;
+            chrono::DateTime::from_timestamp_millis(ms).map(|d|d.to_rfc3339_opts(chrono::SecondsFormat::Millis,true)).ok_or(())
+        }).map_err(|_|"Conversation date missing; cannot move safely.")?;
+    Ok(("ApplyConversationAction",json!({"__type":"ApplyConversationActionRequest:#Exchange","ConversationActions":[{"__type":"ConversationAction:#Exchange","Action":"Move","ConversationId":{"__type":"ItemId:#Exchange","Id":message.id},"ContextFolderId":folder_target(source),"DestinationFolderId":folder_target(dest),"ConversationLastSyncTime":date,"ProcessRightAway":true}]})))
+}
+pub fn move_message(account:&str,message:&Message,source:&Folder,dest:&Folder)->Result<Option<u64>>{
+    let (action,request)=move_request(message,source,dest)?;
+    let (mut probe,id)=account_probe(account)?;
+    // No automatic replay: an interrupted response does not imply the move failed.
+    let r=mail::service(&mut probe,action,request).map_err(|_|"Move not confirmed. Refresh the source and destination folders before trying again.")?;
+    confirmed(&r).map_err(|_|"Move not confirmed. Refresh the source and destination folders before trying again.")?;
+    let count=folders(&mut probe).ok().and_then(|f|f.first().and_then(|f|f.unread_count));
+    let _=save_mail(&probe,&id);
+    store::invalidate_moved_message(&id,message,source,dest,count);
+    Ok(count)
+}
 pub fn set_read(account:&str,message:&Message,read:bool)->Result<Option<u64>>{
     if message.item||message.id.is_empty(){return Err("Read-state changes are supported for conversations only.".into());}
     let (mut probe,id)=account_probe(account)?;
@@ -437,6 +473,25 @@ pub fn send_text(account:&str,to:&str,cc:&str,bcc:&str,subject:&str,body:&str)->
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn move_request_is_one_time_and_folder_scoped(){
+        let src=Folder::standard("inbox","Inbox","inbox",false);
+        let dst=Folder::standard("deleteditems","Deleted","trash",true);
+        let mut m=Message{id:"conversation".into(),sender:String::new(),address:String::new(),subject:String::new(),preview:String::new(),date:"2026-12-08T12:00:00+03:00".into(),unread:false,attachment:false,item:false};
+        let (action,r)=move_request(&m,&src,&dst).unwrap();
+        assert_eq!(action,"ApplyConversationAction");
+        let a=&r["ConversationActions"][0];
+        assert_eq!(a["Action"],"Move");
+        assert_eq!(a["ContextFolderId"]["BaseFolderId"]["Id"],"inbox");
+        assert_eq!(a["DestinationFolderId"]["BaseFolderId"]["Id"],"deleteditems");
+        assert_eq!(a["ConversationLastSyncTime"],"2026-12-08T09:00:00.000Z");
+        assert!(move_request(&m,&src,&src).is_err());
+        m.date.clear();assert!(move_request(&m,&src,&dst).is_err());
+        m.item=true;
+        let (action,r)=move_request(&m,&dst,&src).unwrap();
+        assert_eq!(action,"MoveItem");
+        assert_eq!(r["ItemIds"][0]["Id"],"conversation");
+        assert_eq!(r["ToFolderId"]["BaseFolderId"]["Id"],"inbox");
+    }
     #[test] fn mail_body_removes_padding_but_keeps_paragraphs(){
         assert_eq!(normalize_mail_body(" \r\n \n Добрый день!  \n\n \nМатериалы\n \n"),"Добрый день!\n\nМатериалы");
         assert_eq!(normalize_mail_body("a\n    indented\n\n\n b\n"),"a\n    indented\n\n b");
