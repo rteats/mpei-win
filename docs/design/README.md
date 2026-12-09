@@ -103,3 +103,11 @@ The four primary screen directions and adaptive behavior are approved. Individua
 ## Iteration workflow
 
 Keep the Slint UI as an offline mock-data probe while the design is being settled. Sketch in chat, get feedback, update this record, then implement the agreed design in the probe. Use Slint live preview for small visual adjustments; Windows CI checks normal and live-preview Rust/Slint compilation; no GPUI migration or backend integration is required for visual iterations. Later connect the tested Rust HTTP services without pushing university site UI or routing into the native frontend.
+
+## Planned — design consistency pass before release
+
+The approved sketches remain the target, but incremental functional work has introduced inconsistent controls. Before promoting the probe to the release branch, conduct a dedicated offline-demo audit across Schedule, BARS, Mail and Settings in light/dark/system themes, narrow/wide and short windows, and multiple DPI settings.
+
+- Define a single shared button family (primary, neutral secondary, quiet icon, selected/toggle, destructive), with consistent height, padding, radius, icon size, focus, hover, pressed and disabled states. Remove accidental mixing of native/default widget styling and custom buttons; keep native behavior and accessibility.
+- Audit typography, spacing, table density, toolbar alignment, popovers, input fields, grade chips, attachment rows and empty/loading/error states. Ensure list cells clip overflow and previews remain single-line. Keep semantic colors and existing Lucide icons.
+- Sketch any changed visual decisions in chat before applying them globally; no new design language or cosmetic overhaul during unrelated mail/backend work. Record the final component tokens and verify with runtime screenshots as well as CI.

@@ -260,14 +260,46 @@ fn collect_attachments(item:&Value,files:&mut Vec<Attachment>){
 fn thread_date(raw:&str)->String {
     chrono::DateTime::parse_from_rfc3339(raw).ok().map(|d|d.with_timezone(&chrono::FixedOffset::east_opt(3*3600).unwrap()).format("%d.%m.%Y %H:%M").to_string()).unwrap_or_default()
 }
+/// Trim transport/HTML-conversion padding and cap empty lines, while preserving
+/// meaningful paragraph breaks and indentation inside non-empty lines.
+pub fn normalize_mail_body(raw:&str)->String{
+    let raw=raw.replace("\r\n","\n").replace('\r',"\n").replace('\u{a0}'," ");
+    let mut lines=Vec::new();let mut blank=false;
+    for line in raw.lines(){
+        let line=line.trim_end();
+        if line.trim().is_empty(){blank=!lines.is_empty();continue;}
+        if blank{lines.push("");blank=false;}
+        lines.push(line);
+    }
+    lines.join("\n").trim().to_owned()
+}
 fn plain_body(item:&Value)->String{
     let raw=item.get("UniqueBody").or_else(||item.get("NormalizedBody")).or_else(||item.get("Body")).unwrap_or(&Value::Null);
     let body=txt(&raw["Value"]);
     if raw["BodyType"].as_str().is_some_and(|s|s.eq_ignore_ascii_case("HTML")){
-        // No HTML renderer, network content, script, images or links are loaded.
+        // Convert HTML locally. Retain paragraph and explicit break boundaries,
+        // without treating the source's formatting indentation as visible text.
         let doc=scraper::Html::parse_fragment(&body);
-        doc.root_element().text().collect::<Vec<_>>().join(" ")
-    }else{body}
+        let mut out=String::new();
+        for node in doc.root_element().descendants(){
+            if node.ancestors().any(|a|a.value().as_element().is_some_and(|e|matches!(e.name(),"script"|"style"|"head"|"title"|"noscript"))){continue;}
+            if let Some(e)=node.value().as_element(){
+                match e.name(){
+                    "br"=>out.push('\n'),
+                    "p"|"div"|"blockquote"|"section"|"article"|"tr"|"h1"|"h2"|"h3"|"h4"|"h5"|"h6"=>{if !out.is_empty(){out.push_str("\n\n");}},
+                    "li"=>{out.push('\n');out.push_str("• ");},
+                    "td"|"th"=>{if !out.ends_with('\n')&&!out.is_empty(){out.push(' ');}},
+                    _=>{}
+                }
+            }else if let Some(t)=node.value().as_text(){
+                for ch in t.chars(){
+                    if ch.is_whitespace(){if !out.is_empty()&&!out.ends_with([' ','\n']){out.push(' ');}}
+                    else{out.push(ch);}
+                }
+            }
+        }
+        normalize_mail_body(&out)
+    }else{normalize_mail_body(&body)}
 }
 pub fn message_detail(account:&str,message:&Message)->Result<Detail>{
     mail_read(account,|probe,identity|message_detail_inner(probe,identity,message))
@@ -405,6 +437,12 @@ pub fn send_text(account:&str,to:&str,cc:&str,bcc:&str,subject:&str,body:&str)->
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn mail_body_removes_padding_but_keeps_paragraphs(){
+        assert_eq!(normalize_mail_body(" \r\n \n Добрый день!  \n\n \nМатериалы\n \n"),"Добрый день!\n\nМатериалы");
+        assert_eq!(normalize_mail_body("a\n    indented\n\n\n b\n"),"a\n    indented\n\n b");
+        let item=json!({"Body":{"BodyType":"HTML","Value":"<div>Добрый день!</div>\n<p>Материалы<br>Лектор</p><script>hidden</script>"}});
+        assert_eq!(plain_body(&item),"Добрый день!\n\nМатериалы\nЛектор");
+    }
     #[test] fn summary_search_is_case_insensitive(){
         let m=Message{id:"x".into(),sender:"Иванов".into(),address:"".into(),subject:"Экзамен".into(),preview:"Материалы".into(),date:"".into(),unread:false,attachment:false,item:false};
         assert!(matches_summary(&m,"экзамен"));assert!(matches_summary(&m,"иванов"));assert!(!matches_summary(&m,"нет"));

@@ -75,6 +75,31 @@ pub fn save_draft(identity:&str,draft:&LocalDraft)->Result<()>{
     let name=draft_name(identity)?;
     if draft.empty(){remove(&name)}else{write(&name,draft)}
 }
+// Attachment locations are private, account-scoped metadata, not copies of files.
+fn attachment_locations_name(identity:&str)->Result<String>{
+    if identity.len()!=64||!identity.bytes().all(|b|b.is_ascii_hexdigit()){return Err("Invalid mailbox identity.".into());}
+    Ok(format!("mail-attachment-locations-v1-{}",identity.to_ascii_lowercase()))
+}
+pub fn attachment_locations(identity:&str)->BTreeMap<String,PathBuf>{
+    let Ok(_guard)=LOCK.lock()else{return BTreeMap::new();};
+    attachment_locations_name(identity).ok().and_then(|name|read(&name)).unwrap_or_default()
+}
+pub fn remember_attachment(identity:&str,id:&str,path:&std::path::Path)->Result<()>{
+    if id.is_empty()||!path.is_absolute()||!path.is_file(){return Err("Attachment path unavailable.".into());}
+    let _guard=LOCK.lock().map_err(|_|"Local storage unavailable.")?;
+    let name=attachment_locations_name(identity)?;
+    let mut locations:BTreeMap<String,PathBuf>=read(&name).unwrap_or_default();
+    locations.retain(|_,p|p.is_file());
+    locations.insert(id.to_owned(),path.to_owned());
+    while locations.len()>1000{
+        if let Some(key)=locations.keys().find(|k|k.as_str()!=id).cloned(){locations.remove(&key);}else{break;}
+    }
+    write(&name,&locations)
+}
+pub fn forget_attachment_locations(identity:&str)->Result<()>{
+    let _guard=LOCK.lock().map_err(|_|"Local storage unavailable.")?;
+    remove(&attachment_locations_name(identity)?)
+}
 pub fn cached_bars()->Option<BarsSnapshot>{let _guard=LOCK.lock().ok()?;read(&cache_name(Service::Bars))}
 pub(crate) fn cache_bars(snapshot:&BarsSnapshot){let _guard=LOCK.lock().unwrap();let _=write(&cache_name(Service::Bars),snapshot);}
 #[derive(Clone,Serialize,Deserialize)]
@@ -150,6 +175,13 @@ mod tests{
         assert_ne!(sealed,plain);
         assert_eq!(session::dpapi(&mut sealed,false).unwrap(),plain);
         plain.fill(0);
+    }
+    #[test] fn attachment_location_keys_are_account_scoped(){
+        assert!(attachment_locations_name("../other").is_err());
+        assert_ne!(attachment_locations_name(&"a".repeat(64)).unwrap(),attachment_locations_name(&"b".repeat(64)).unwrap());
+        let locations=BTreeMap::from([("id".to_owned(),PathBuf::from("fixture.pdf"))]);
+        let decoded:BTreeMap<String,PathBuf>=serde_json::from_slice(&serde_json::to_vec(&locations).unwrap()).unwrap();
+        assert_eq!(locations,decoded);
     }
     #[test] fn draft_identity_cannot_escape_storage(){
         assert!(draft_name("../other").is_err());
