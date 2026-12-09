@@ -149,7 +149,16 @@ pub fn folder_page(account:&str,folder:&Folder,offset:u64)->Result<(Vec<Message>
     save_mail(&probe,&identity)?;store::cache_page(&identity,folder,offset,&result,count);Ok((result.0,result.1,count))
 }
 #[derive(Clone,Serialize,Deserialize)]
-pub struct Detail {pub body:String,pub address:String}
+pub struct Attachment {pub id:String,pub name:String,pub size:u64}
+#[derive(Clone,Serialize,Deserialize)]
+pub struct Detail {pub body:String,pub address:String,#[serde(default)] pub attachments:Vec<Attachment>}
+fn collect_attachments(item:&Value,files:&mut Vec<Attachment>){
+    if let Some(rows)=item["Attachments"].as_array(){for a in rows{
+        if a["IsInline"].as_bool().unwrap_or(false){continue;}
+        let id=txt(&a["AttachmentId"]["Id"]);if id.is_empty()||files.iter().any(|f|f.id==id){continue;}
+        let name=txt(&a["Name"]);files.push(Attachment{id,name:if name.is_empty(){"attachment".into()}else{name},size:a["Size"].as_u64().unwrap_or(0)});
+    }}
+}
 fn thread_date(raw:&str)->String {
     chrono::DateTime::parse_from_rfc3339(raw).ok().map(|d|d.with_timezone(&chrono::FixedOffset::east_opt(3*3600).unwrap()).format("%d.%m.%Y %H:%M").to_string()).unwrap_or_default()
 }
@@ -165,13 +174,13 @@ fn plain_body(item:&Value)->String{
 pub fn message_detail(account:&str,message:&Message)->Result<Detail>{
     let (mut probe,identity)=verified_mail(None)?;
     if identity!=account{return Err("Saved session belongs to another mailbox.".into());}
-    let mut parts=vec![];let mut address=String::new();let mut single_body=String::new();
+    let mut parts=vec![];let mut address=String::new();let mut single_body=String::new();let mut attachments=vec![];
     if message.item {
         let req=json!({"__type":"GetItemRequest:#Exchange","ItemIds":[{"__type":"ItemId:#Exchange","Id":message.id}],"ItemShape":{"__type":"ItemResponseShape:#Exchange","BaseShape":"IdOnly","FilterHtmlContent":true,"BlockExternalImagesIfSenderUntrusted":true,"AddBlankTargetToLinks":true,"ClientSupportsIrm":true,"MaximumBodySize":2097152,"MaximumRecipientsToReturn":10}});
         let r=mail::service(&mut probe,"GetItem",req)?;
         let first=&r["ResponseMessages"]["Items"][0];mail::verify_exchange(first)?;
         let entries=first["Items"].as_array().ok_or("Missing message.")?;
-        for item in entries {parts.push(plain_body(item));address=txt(&item["From"]["Mailbox"]["EmailAddress"]);}
+        for item in entries {collect_attachments(item,&mut attachments);parts.push(plain_body(item));address=txt(&item["From"]["Mailbox"]["EmailAddress"]);}
     } else {
         let req=json!({"__type":"GetConversationItemsRequest:#Exchange","Conversations":[{"__type":"ConversationRequestType:#Exchange","ConversationId":{"__type":"ItemId:#Exchange","Id":message.id},"SyncState":""}],"ItemShape":{"__type":"ItemResponseShape:#Exchange","BaseShape":"IdOnly","FilterHtmlContent":true,"BlockExternalImagesIfSenderUntrusted":true,"AddBlankTargetToLinks":true,"ClientSupportsIrm":false,"MaximumBodySize":2097152,"MaximumRecipientsToReturn":10},"ShapeName":"ItemPartUniqueBody","SortOrder":"DateOrderDescending","MaxItemsToReturn":100});
         let r=mail::service(&mut probe,"GetConversationItems",req)?;
@@ -181,7 +190,7 @@ pub fn message_detail(account:&str,message:&Message)->Result<Detail>{
             let from=item.get("From").or_else(||item.get("Sender")).unwrap_or(&Value::Null);
             if address.is_empty(){address=txt(&from["Mailbox"]["EmailAddress"]);}
             let sender=txt(&from["Mailbox"]["Name"]);
-            let body=plain_body(item);single_body=body.clone();
+            collect_attachments(item,&mut attachments);let body=plain_body(item);single_body=body.clone();
             let date=thread_date(&txt(&item["DateTimeReceived"]));
             let heading=if date.is_empty(){sender}else{format!("{sender} · {date}")};
             parts.push(format!("{heading}\n{body}"));
@@ -189,12 +198,81 @@ pub fn message_detail(account:&str,message:&Message)->Result<Detail>{
     }
     if parts.is_empty(){return Err("Message body unavailable.".into());}
     save_mail(&probe,&identity)?;
-    let detail=Detail{body:if parts.len()==1&&!message.item{single_body}else{parts.join("\n\n──────────\n\n")},address};store::cache_detail(&identity,message,&detail);Ok(detail)
+    let detail=Detail{body:if parts.len()==1&&!message.item{single_body}else{parts.join("\n\n──────────\n\n")},address,attachments};store::cache_detail(&identity,message,&detail);Ok(detail)
 }
 
+fn confirmed(response:&Value)->Result<&Value>{
+    let item=&response["ResponseMessages"]["Items"][0];
+    if item["ResponseCode"].as_str()!=Some("NoError")||item["ResponseClass"].as_str()!=Some("Success"){
+        return Err("Exchange did not confirm the requested action.".into());
+    }
+    Ok(item)
+}
+fn account_probe(account:&str)->Result<(Probe,String)>{
+    let (probe,identity)=verified_mail(None)?;
+    if identity!=account{return Err("Saved session belongs to another mailbox.".into());}
+    Ok((probe,identity))
+}
+pub fn download_attachment(account:&str,a:&Attachment)->Result<Vec<u8>>{
+    use base64::{Engine as _,engine::general_purpose::STANDARD};
+    if a.id.is_empty()||a.size>21_000_000{return Err("Attachment exceeds download limit or lacks an ID.".into());}
+    let (mut probe,id)=account_probe(account)?;
+    let req=json!({"__type":"GetAttachmentRequest:#Exchange","AttachmentIds":[{"__type":"AttachmentId:#Exchange","Id":a.id}]});
+    let r=mail::service(&mut probe,"GetAttachment",req)?;
+    let item=confirmed(&r)?;
+    let encoded=item["Attachments"][0]["Content"].as_str().ok_or("Missing attachment content.")?;
+    if encoded.len()>29_000_000{return Err("Attachment exceeds download limit.".into());}
+    let bytes=STANDARD.decode(encoded).map_err(|_|"Invalid attachment encoding.")?;
+    if bytes.len()>21_000_000{return Err("Attachment exceeds download limit.".into());}
+    save_mail(&probe,&id)?;Ok(bytes)
+}
+pub fn set_read(account:&str,message:&Message,read:bool)->Result<Option<u64>>{
+    if message.item||message.id.is_empty(){return Err("Read-state changes are supported for conversations only.".into());}
+    let (mut probe,id)=account_probe(account)?;
+    let req=json!({"__type":"ApplyConversationActionRequest:#Exchange","ConversationActions":[{"__type":"ConversationAction:#Exchange","Action":"SetReadState","IsRead":read,"ProcessRightAway":true,"ConversationId":{"__type":"ItemId:#Exchange","Id":message.id}}]});
+    let r=mail::service(&mut probe,"ApplyConversationAction",req)?;confirmed(&r)?;
+    // The mutation was confirmed; subsequent refresh/storage errors must not make
+    // the UI report it as failed or cause the operation to be repeated.
+    let count=folders(&mut probe).ok().and_then(|f|f.first().and_then(|f|f.unread_count));
+    let _=save_mail(&probe,&id);store::update_read(&id,&message.id,read,count);
+    Ok(count)
+}
+fn recipients(raw:&str)->Vec<&str>{raw.split([',',';','\n']).map(str::trim).filter(|s|!s.is_empty()).collect()}
+fn valid_address(s:&str)->bool{
+    let Some((local,domain))=s.split_once('@')else{return false;};
+    !local.is_empty()&&domain.contains('.')&&!domain.starts_with('.')&&!domain.ends_with('.')&&!s.chars().any(|c|c.is_whitespace()||c.is_control()||matches!(c,'<'|'>'|','|';'))&&!domain.contains('@')
+}
+fn mailboxes(input:&str)->Vec<Value>{recipients(input).into_iter().map(|a|json!({"Name":a,"EmailAddress":a,"RoutingType":"SMTP","MailboxType":"Mailbox","OriginalDisplayName":a,"SipUri":""})).collect()}
+fn send_request(to:&str,cc:&str,bcc:&str,subject:&str,body:&str)->Result<Value>{
+    let all=[recipients(to),recipients(cc),recipients(bcc)];
+    if all[0].is_empty()||all.iter().map(Vec::len).sum::<usize>()>100||all.iter().flatten().any(|a|!valid_address(a)){return Err("Invalid recipient address.".into());}
+    if subject.chars().count()>998||body.len()>1_000_000{return Err("Message too long.".into());}
+    let html=format!("<div>{}</div>",body.replace('&',"&amp;").replace('<',"&lt;").replace('>',"&gt;").replace("\r\n","\n").replace('\r',"\n").replace('\n',"<br>"));
+    Ok(json!({"__type":"CreateItemRequest:#Exchange","Items":[{"__type":"Message:#Exchange","Subject":subject,"Body":{"__type":"BodyContentType:#Exchange","BodyType":"HTML","Value":html},"Importance":"Normal","From":null,"ToRecipients":mailboxes(to),"CcRecipients":mailboxes(cc),"BccRecipients":mailboxes(bcc),"Sensitivity":"Normal","IsDeliveryReceiptRequested":false,"IsReadReceiptRequested":false}],"ClientSupportsIrm":true,"OutboundCharset":"AutoDetect","MessageDisposition":"SendAndSaveCopy","ComposeOperation":"newMail"}))
+}
+pub fn send_text(account:&str,to:&str,cc:&str,bcc:&str,subject:&str,body:&str)->Result<()>{
+    let req=send_request(to,cc,bcc,subject,body)?;
+    let (mut probe,id)=account_probe(account)?;
+    let r=mail::service(&mut probe,"CreateItem",req).map_err(|_|"Send outcome unknown. Check Sent Items before sending again.")?;
+    confirmed(&r).map_err(|_|"Send not confirmed. Check Sent Items before sending again.")?;
+    let _=save_mail(&probe,&id);Ok(())
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn compose_matches_android_and_escapes_text(){
+        let r=send_request("one@example.org;two@example.org","","","Test","<x>&\nnext").unwrap();
+        assert_eq!(r["MessageDisposition"],"SendAndSaveCopy");
+        assert_eq!(r["Items"][0]["ToRecipients"].as_array().unwrap().len(),2);
+        assert_eq!(r["Items"][0]["Body"]["Value"],"<div>&lt;x&gt;&amp;<br>next</div>");
+        assert!(send_request("not an address","","","","").is_err());
+        assert!(confirmed(&json!({"ResponseMessages":{"Items":[{}]}})).is_err());
+    }
+    #[test] fn attachments_skip_inline_and_duplicates(){
+        let a=json!({"Attachments":[{"AttachmentId":{"Id":"a"},"Name":"file.pdf","Size":20},{"AttachmentId":{"Id":"b"},"IsInline":true}]});
+        let mut files=vec![];collect_attachments(&a,&mut files);collect_attachments(&a,&mut files);
+        assert_eq!(files.len(),1);assert_eq!(files[0].size,20);
+    }
     #[test] fn thread_dates_are_localized(){
         assert_eq!(thread_date("2026-12-08T12:53:35Z"),"08.12.2026 15:53");
         assert_eq!(thread_date("unexpected"),"");

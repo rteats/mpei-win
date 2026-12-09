@@ -11,7 +11,7 @@ type AuthChannel = Rc<RefCell<Option<Sender<Reply>>>>;
 #[derive(Default)]
 struct MailState {
     identity:String, folders:Vec<backend::Folder>,messages:Vec<backend::Message>,
-    folder:usize,total:u64,
+    folder:usize,total:u64,attachments:Vec<backend::Attachment>,
 }
 type MailStateRef=Rc<RefCell<MailState>>;
 
@@ -90,7 +90,7 @@ fn render_mail(ui:&MainWindow,state:&MailState,reset:bool){
     g.set_more((state.messages.len() as u64)<state.total);
     g.set_status(if state.messages.is_empty(){"Нет писем".into()}else{"".into()});
     if reset{
-        g.set_reader_body("".into());g.set_reader_address("".into());
+        g.set_reader_body("".into());g.set_reader_address("".into());g.set_attachments(model(vec![]));g.set_detail_ready(false);g.set_can_mark(false);
         g.set_revision(g.get_revision().wrapping_add(1));
     }
 }
@@ -105,7 +105,7 @@ fn apply_data(ui:&MainWindow,s:Service,result:Result<Data>,mail:&MailStateRef){
             crate::bars_live::apply(ui,snapshot);set_connected(ui,s,true);set_cached(ui,s,false);set_needs_auth(ui,s,false);set_status(ui,s,"Подключён · HTTP".into());
         }
         Ok(Data::Mail(data))=>{
-            let mut state=mail.borrow_mut();*state=MailState{identity:data.identity,folders:data.folders,messages:data.messages,folder:0,total:data.total};
+            let mut state=mail.borrow_mut();*state=MailState{identity:data.identity,folders:data.folders,messages:data.messages,folder:0,total:data.total,attachments:vec![]};
             render_mail(ui,&state,true);set_connected(ui,s,true);set_cached(ui,s,false);set_needs_auth(ui,s,false);set_status(ui,s,"Подключена · HTTP".into());
         }
         Err(error)=>{
@@ -120,7 +120,7 @@ fn apply_data(ui:&MainWindow,s:Service,result:Result<Data>,mail:&MailStateRef){
 }
 // Rust callbacks run only on the GUI thread. Background requests return owned
 // plain data through a private callback mailbox, never sharing Slint models.
-enum Completed{Account(Service,Result<Data>,bool,Option<String>),Page(Result<(Vec<backend::Message>,u64,Option<u64>)>,usize,bool),Detail(Result<backend::Detail>,bool)}
+enum Completed{Account(Service,Result<Data>,bool,Option<String>),Page(Result<(Vec<backend::Message>,u64,Option<u64>)>,usize,bool),Detail(Result<backend::Detail>,bool),Download(Result<()>),ReadState(Result<Option<u64>>,String,bool),Send(Result<()>)}
 fn start_account(ui:&MainWindow,s:Service,login:bool,use_saved:bool,auth:&AuthChannel,tx:&Sender<Completed>){
     let g=ui.global::<AccountData>();
     if busy(ui,s)||login&&g.get_auth_stage()!=0{return;}
@@ -159,13 +159,40 @@ fn page(ui:&MainWindow,s:&MailStateRef,folder:usize,append:bool,tx:&Sender<Compl
     let tx=tx.clone();
     std::thread::spawn(move||{let _=tx.send(Completed::Page(backend::folder_page(&account,&target,offset),folder,append));});
 }
+fn render_detail(ui:&MainWindow,state:&MailStateRef,d:backend::Detail){
+    let g=ui.global::<MailData>();
+    g.set_reader_body(d.body.into());g.set_reader_address(d.address.into());
+    g.set_attachments(model(d.attachments.iter().map(|f|crate::MailAttachment{id:f.id.clone().into(),name:f.name.clone().into(),size_label:if f.size==0{"".into()}else{format!("{} КБ",f.size.div_ceil(1024)).into()}}).collect()));
+    state.borrow_mut().attachments=d.attachments;g.set_detail_ready(true);
+}
+fn download(ui:&MainWindow,state:&MailStateRef,id:&str,tx:&Sender<Completed>){
+    if busy(ui,Service::Mail)||needs_auth(ui,Service::Mail)||!connected(ui,Service::Mail){return;}
+    let state=state.borrow();let Some(file)=state.attachments.iter().find(|f|f.id==id).cloned()else{return;};let account=state.identity.clone();drop(state);
+    #[cfg(windows)]
+    {
+        let safe=file.name.chars().map(|c|if c.is_control()||matches!(c,'/'|'\\'|':'|'*'|'?'|'"'|'<'|'>'|'|'){'_'}else{c}).take(180).collect::<String>();
+        let safe=safe.trim_matches(['.',' ']);let safe=if safe.is_empty(){"attachment"}else{safe};
+        let Some(path)=rfd::FileDialog::new().set_file_name(safe).save_file()else{return;};
+        set_busy(ui,Service::Mail,true);let tx=tx.clone();
+        std::thread::spawn(move||{
+            let result=backend::download_attachment(&account,&file).and_then(|bytes|{
+                use std::io::Write;
+                let mut out=std::fs::OpenOptions::new().write(true).create_new(true).open(&path).map_err(|_|"Cannot create file (existing files are never overwritten).")?;
+                if out.write_all(&bytes).is_err(){drop(out);let _=std::fs::remove_file(&path);return Err("Unable to save attachment.".into());}
+                Ok(())
+            });let _=tx.send(Completed::Download(result));
+        });
+    }
+    #[cfg(not(windows))]
+    {let _=(file,account,tx);notice(ui,"Сохранение вложений доступно в Windows".into());}
+}
 fn detail(ui:&MainWindow,state:&MailStateRef,id:&str,tx:&Sender<Completed>){
     if busy(ui,Service::Mail)||!connected(ui,Service::Mail){return;}
-    let state=state.borrow();
+    let state_ref=state;let state=state.borrow();
     let Some(msg)=state.messages.iter().find(|m|m.id==id).cloned()else{return;};
     let account=state.identity.clone();drop(state);
-    let g=ui.global::<MailData>();let cache=store::cached_detail(&account,&msg);let has_cache=cache.is_some();
-    if let Some(d)=cache{g.set_reader_body(d.body.into());g.set_reader_address(d.address.into());}
+    let g=ui.global::<MailData>();state_ref.borrow_mut().attachments.clear();g.set_attachments(model(vec![]));g.set_detail_ready(false);g.set_can_mark(!msg.item);let cache=store::cached_detail(&account,&msg);let has_cache=cache.is_some();
+    if let Some(d)=cache{render_detail(ui,state_ref,d);}
     else{g.set_reader_body(if needs_auth(ui,Service::Mail){"Письмо не сохранено в кэше"}else{"Загрузка письма…"}.into());g.set_reader_address(msg.address.clone().into());}
     if needs_auth(ui,Service::Mail){return;}
     set_busy(ui,Service::Mail,true);
@@ -219,6 +246,22 @@ pub fn init(ui:&MainWindow)->slint::Timer{
     ui.global::<MailData>().on_more_messages(move||{if let Some(ui)=weak.upgrade(){let folder=m.borrow().folder;page(&ui,&m,folder,true,&t);}});
     let (weak,m,t)=(ui.as_weak(),mail.clone(),tx.clone());
     ui.global::<MailData>().on_open_message(move|id|{if let Some(ui)=weak.upgrade(){detail(&ui,&m,id.as_str(),&t);}});
+    let (weak,m,t)=(ui.as_weak(),mail.clone(),tx.clone());
+    ui.global::<MailData>().on_download(move|id|{if let Some(ui)=weak.upgrade(){download(&ui,&m,id.as_str(),&t);}});
+    let (weak,m,t)=(ui.as_weak(),mail.clone(),tx.clone());
+    ui.global::<MailData>().on_set_read(move|id,read|{
+        let Some(ui)=weak.upgrade()else{return;};if busy(&ui,Service::Mail)||needs_auth(&ui,Service::Mail)||!connected(&ui,Service::Mail){return;}
+        let state=m.borrow();let Some(msg)=state.messages.iter().find(|msg|msg.id==id.as_str()&&!msg.item).cloned()else{return;};let account=state.identity.clone();drop(state);
+        set_busy(&ui,Service::Mail,true);let t=t.clone();
+        std::thread::spawn(move||{let result=backend::set_read(&account,&msg,read);let _=t.send(Completed::ReadState(result,msg.id,read));});
+    });
+    let (weak,m,t)=(ui.as_weak(),mail.clone(),tx.clone());
+    ui.global::<MailData>().on_send_text(move|to,cc,bcc,subject,body|{
+        let Some(ui)=weak.upgrade()else{return;};if busy(&ui,Service::Mail)||needs_auth(&ui,Service::Mail)||!connected(&ui,Service::Mail){return;}
+        let account=m.borrow().identity.clone();set_busy(&ui,Service::Mail,true);let t=t.clone();
+        let (to,cc,bcc,subject,body)=(to.to_string(),cc.to_string(),bcc.to_string(),subject.to_string(),body.to_string());
+        std::thread::spawn(move||{let _=t.send(Completed::Send(backend::send_text(&account,&to,&cc,&bcc,&subject,&body)));});
+    });
     let (weak,m,a)=(ui.as_weak(),mail.clone(),auth.clone());
     let timer=slint::Timer::default();
     timer.start(slint::TimerMode::Repeated,Duration::from_millis(40),move||{
@@ -241,10 +284,25 @@ pub fn init(ui:&MainWindow)->slint::Timer{
                         Err(e)=>{let text=readable_error(&e);g.set_status(text.clone().into());set_cached(&ui,Service::Mail,true);if expired(&e){set_needs_auth(&ui,Service::Mail,true);set_status(&ui,Service::Mail,text);}}
                     }
                 }
+                Completed::Download(result)=>{
+                    set_busy(&ui,Service::Mail,false);
+                    match result{Ok(())=>notice(&ui,"Вложение сохранено".into()),Err(e)=>notice(&ui,readable_error(&e))}
+                }
+                Completed::ReadState(result,id,read)=>{
+                    set_busy(&ui,Service::Mail,false);
+                    match result{
+                        Ok(count)=>{let mut state=m.borrow_mut();if let Some(msg)=state.messages.iter_mut().find(|msg|msg.id==id){msg.unread=!read;}if let Some(inbox)=state.folders.first_mut(){inbox.unread_count=count;}render_mail(&ui,&state,false);}
+                        Err(e)=>notice(&ui,readable_error(&e))
+                    }
+                }
+                Completed::Send(result)=>{
+                    set_busy(&ui,Service::Mail,false);
+                    match result{Ok(())=>{let g=ui.global::<MailData>();g.set_sent_revision(g.get_sent_revision().wrapping_add(1));notice(&ui,"Письмо отправлено".into());},Err(e)=>notice(&ui,readable_error(&e))}
+                }
                 Completed::Detail(result,has_cache)=>{
                     set_busy(&ui,Service::Mail,false);let g=ui.global::<MailData>();
                     match result{
-                        Ok(d)=>{g.set_reader_body(d.body.into());g.set_reader_address(d.address.into());}
+                        Ok(d)=>{render_detail(&ui,&m,d);}
                         Err(e)=>{let text=readable_error(&e);if !has_cache{g.set_reader_body(text.clone().into());}else{notice(&ui,text.clone());}set_cached(&ui,Service::Mail,true);if expired(&e){set_needs_auth(&ui,Service::Mail,true);set_status(&ui,Service::Mail,text);}}
                     }
                 }
@@ -252,7 +310,7 @@ pub fn init(ui:&MainWindow)->slint::Timer{
         }
     });
     if let Some(snapshot)=store::cached_bars(){crate::bars_live::apply(ui,snapshot);set_connected(ui,Service::Bars,true);set_cached(ui,Service::Bars,true);}
-    if let Some(data)=store::cached_mailbox(){let mut state=mail.borrow_mut();*state=MailState{identity:data.identity,folders:data.folders,messages:data.messages,folder:0,total:data.total};render_mail(ui,&state,true);set_connected(ui,Service::Mail,true);set_cached(ui,Service::Mail,true);}
+    if let Some(data)=store::cached_mailbox(){let mut state=mail.borrow_mut();*state=MailState{identity:data.identity,folders:data.folders,messages:data.messages,folder:0,total:data.total,attachments:vec![]};render_mail(ui,&state,true);set_connected(ui,Service::Mail,true);set_cached(ui,Service::Mail,true);}
     for s in [Service::Bars,Service::Mail]{update_remembered(ui,s);let saved=backend::saved(s);set_needs_auth(ui,s,!saved);if saved{start_account(ui,s,false,false,&auth,&tx);}else if connected(ui,s){set_status(ui,s,"Кэш · войдите снова".into());}}
     timer
 }

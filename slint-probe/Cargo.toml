@@ -21,3 +21,4 @@ slint-build = "=1.19.1"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Registry"] }
+rfd = { version = "0.15", default-features = false }

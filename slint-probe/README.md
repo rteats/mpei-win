@@ -30,8 +30,7 @@ cargo run --manifest-path slint-probe/Cargo.toml
   The folder and message-list dividers are draggable. Load more messages,
   search the loaded list locally. The inbox counter uses the folder unread count, not the loaded page.
   Rendering HTML to plain text does not load external content. Reading does
-  not modify unread state. Reply, send, downloads and notifications are
-  deliberately disabled for this read-only integration.
+  not modify unread state. Attachment downloads use GetAttachment and a native Save dialog (existing files are not overwritten). Text-only compose, reply and forward use the Android CreateItem request; explicit conversation read/unread uses ApplyConversationAction. These writes are never automatically retried. Outgoing attachments, server search and notifications remain unimplemented; live Exchange validation is still required.
 - **Settings:** real local connection/disconnection (disconnect removes the
   DPAPI session and private cache (the shared password is forgotten separately), not a server logout).
   Password storage is opt-in in the login dialog. One DPAPI-protected university password is shared by BARS and mail, with separate login names; Settings can forget it independently of the sessions. Refresh after expiry can use a saved

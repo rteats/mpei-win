@@ -141,7 +141,7 @@ impl Probe {
             if !(200..300).contains(&status) { return Err(format!("HTTP {status}; stopped.")); }
             let mut bytes = Vec::new();
             if !opt.skip_body {
-                let limit = if self.service == Service::Bars { 2_000_000 } else { 5_000_000 };
+                let limit = if self.service == Service::Bars { 2_000_000 } else if stage == "GetAttachment" { 30_000_000 } else { 5_000_000 };
                 Read::by_ref(&mut reply).take(limit + 1).read_to_end(&mut bytes).map_err(|_| "Response read failed.")?;
                 if bytes.len() as u64 > limit { return Err("Response too large.".into()); }
             }

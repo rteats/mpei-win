@@ -99,6 +99,14 @@ pub(crate) fn cache_page(account:&str,f:&Folder,offset:u64,result:&(Vec<Message>
     let _guard=LOCK.lock().unwrap();
     if let Some(mut c)=mail_cache().filter(|c|c.identity==account){put_page(&mut c,f,offset,&result.0,result.1);if let Some(folder)=c.folders.iter_mut().find(|r|key(r)==key(f)){folder.unread_count=unread;}save_mail(&c);}
 }
+pub(crate) fn update_read(account:&str,id:&str,read:bool,unread:Option<u64>){
+    let _guard=LOCK.lock().unwrap();
+    if let Some(mut c)=mail_cache().filter(|c|c.identity==account){
+        for page in c.pages.values_mut(){for m in &mut page.messages{if m.id==id&&!m.item{m.unread=!read;}}}
+        if let Some(inbox)=c.folders.first_mut(){inbox.unread_count=unread;}
+        save_mail(&c);
+    }
+}
 pub fn cached_detail(account:&str,m:&Message)->Option<Detail>{
     let _guard=LOCK.lock().ok()?;mail_cache().filter(|c|c.identity==account)?.details.remove(&message_key(m))
 }
