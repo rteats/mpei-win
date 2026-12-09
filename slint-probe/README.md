@@ -89,3 +89,5 @@ the documented Exchange conversation/move operations, not a captured Android
 request; live validation is pending.
 
 Mail folders can collapse to a 44px icon rail; the preference persists. The move picker is anchored to the reader toolbar and uses a scrollable folder list with explicit confirmation. Compose is a local action and remains available during mail reads, even when reauthentication is needed; sending still waits for the current network operation.
+
+Reader selection is immediate even during another read request; the newest pending detail load wins and obsolete responses cannot replace the selected body. Cached bodies display first. Successfully displayed unread conversations queue a confirmed read-state mutation without replay, with details prioritized over queued marks. Individual item folders still lack a verified item-specific read-state protocol. The folder divider stays draggable in icon-only mode; collapsing at 76px snaps to 44px and expanding past 100px restores labels. No separate collapse button.

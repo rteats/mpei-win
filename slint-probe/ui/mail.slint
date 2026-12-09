@@ -13,6 +13,7 @@ export struct MailAttachment { id:string, name:string, size-label:string, can-op
 export global MailData {
     in property <[MailAttachment]> attachments: [];
     in property <bool> detail-ready:false;
+    in property <bool> reader-loading:false;
     in property <bool> can-mark:false;
     in property <int> sent-revision:0;
     in property <string> reader-id:"";
@@ -99,7 +100,7 @@ component MailFolderRow inherits Rectangle {
 }
 export component MailPage inherits Rectangle {
     background: Theme.canvas;
-    property <bool> three-pane: root.width >= (Preferences.mail-folders-collapsed?630px:840px);
+    property <bool> three-pane: root.width >= 630px;
     property <bool> split: root.width >= 570px;
     property <length> folder-width-pref:Preferences.mail-folder-width;
     property <length> list-width-pref:Preferences.mail-list-width;
@@ -160,7 +161,7 @@ export component MailPage inherits Rectangle {
         if(AccountData.live){MailData.open-folder(i);}
     }
     function open-message(i: int) {
-        if(AccountData.live && AccountData.mail-busy){return;}
+        if(AccountData.live && MailData.sending){return;}
         root.folder-popup=false;root.selected=i;root.reader-open=true;root.composing=false;root.move-open=false;root.move-target=-1;
         if(AccountData.live){MailData.open-message(root.messages[i].id);return;}
         if (i==0) {root.read-first=true;}
@@ -202,9 +203,8 @@ export component MailPage inherits Rectangle {
             property <length> reader-x:root.split?self.folders-width+self.list-width+4px:0px;
             folder-pane := Rectangle {
                 x:0px;y:0px;width:content.folders-width;height:100%;visible:root.three-pane;clip:true;
-                ToolButton{ x:3px;y:0px;width:max(28px,parent.width - 10px);glyph:Preferences.mail-folders-collapsed?"next":"prev";label:Preferences.mail-folders-collapsed?"":"Папки";hint:Preferences.mail-folders-collapsed?"Развернуть папки":"Свернуть папки";plain:true;activated=>{Preferences.mail-folders-collapsed=!Preferences.mail-folders-collapsed;}}
                 ScrollView {
-                    y:34px;width:100%;height:max(1px,parent.height - 34px);horizontal-scrollbar-policy:always-off;content-width:max(1px,content.folders-width - 8px);
+                    y:0px;width:100%;height:100%;horizontal-scrollbar-policy:always-off;content-width:max(1px,content.folders-width - 8px);
                     VerticalLayout {
                         padding-left:3px;padding-right:3px;spacing:2px;
                         for f[i] in root.folders: MailFolderRow {
@@ -277,6 +277,7 @@ export component MailPage inherits Rectangle {
                             Text{text:root.current.sender+" · "+root.current.date;font-size:12px;color:Theme.text;wrap:word-wrap;}
                             Text{text:AccountData.live?MailData.reader-address:root.current.address;font-size:11px;color:Theme.muted;wrap:word-wrap;}
                             Rule{}
+                            if AccountData.live && MailData.reader-loading && MailData.detail-ready: Text{text:"Обновление письма…";color:Theme.muted;font-size:11px;}
                             body-edit:=TextEdit{text:AccountData.live?MailData.reader-body:root.current.body;read-only:true;font-size:13px;wrap:word-wrap;vertical-stretch:1;min-height:80px;}
 
                             if root.current.attachment && !AccountData.live: Rectangle {
@@ -349,8 +350,21 @@ export component MailPage inherits Rectangle {
                     }
                 }
             }
-            if root.three-pane && !Preferences.mail-folders-collapsed: DragDivider {x:content.folders-width - 4px;y:0px;width:8px;height:100%;
-                dragged-at(pos)=>{Preferences.mail-folder-width=max(110px,min(content.width - 440px,pos - content.absolute-position.x));}
+            if root.three-pane: DragDivider {x:content.folders-width - 4px;y:0px;width:8px;height:100%;
+                dragged-at(pos)=>{
+                    if Preferences.mail-folders-collapsed {
+                        if pos - content.absolute-position.x >= 100px {
+                            Preferences.mail-folder-width=max(110px,min(content.width - 440px,pos - content.absolute-position.x));
+                            Preferences.mail-folders-collapsed=false;
+                        }
+                    } else {
+                        if pos - content.absolute-position.x <= 76px {
+                            Preferences.mail-folders-collapsed=true;
+                        } else {
+                            Preferences.mail-folder-width=max(110px,min(content.width - 440px,pos - content.absolute-position.x));
+                        }
+                    }
+                }
             }
             if root.split: DragDivider {x:content.reader-x - 6px;y:0px;width:8px;height:100%;
                 dragged-at(pos)=>{Preferences.mail-list-width=max(195px,min(content.width - content.folders-width - 235px,pos - content.absolute-position.x - content.folders-width));}

@@ -2,7 +2,7 @@ use crate::{AccountData,DemoSession,MainWindow,MailData};
 use mpei_rust_probe::{AuthPrompt,Service,Result,authenticated as backend, protected_store as store};
 use slint::{ComponentHandle,ModelRc,VecModel};
 use std::{
-    cell::RefCell,rc::Rc,
+    cell::RefCell,rc::Rc,collections::VecDeque,
     sync::mpsc::{self,Receiver,Sender},
     time::{Duration,Instant},
 };
@@ -11,9 +11,27 @@ type AuthChannel = Rc<RefCell<Option<Sender<Reply>>>>;
 #[derive(Default)]
 struct MailState {
     identity:String, folders:Vec<backend::Folder>,messages:Vec<backend::Message>,
-    folder:usize,total:u64,attachments:Vec<backend::Attachment>,draft_files:Vec<DraftFile>,search_active:bool,last_draft:Option<store::LocalDraft>,
+    folder:usize,total:u64,attachments:Vec<backend::Attachment>,draft_files:Vec<DraftFile>,search_active:bool,last_draft:Option<store::LocalDraft>,reader:ReaderQueue,
 }
 type MailStateRef=Rc<RefCell<MailState>>;
+#[derive(Clone)]
+struct ReaderRequest{ticket:u64,message:backend::Message,has_cache:bool}
+#[derive(Default)]
+struct ReaderQueue{
+    ticket:u64,pending:Option<ReaderRequest>,marks:VecDeque<backend::Message>,mark_in_flight:Option<String>,
+}
+impl ReaderQueue{
+    fn select(&mut self,message:backend::Message,has_cache:bool){
+        self.ticket=self.ticket.wrapping_add(1);
+        self.pending=Some(ReaderRequest{ticket:self.ticket,message,has_cache});
+    }
+    fn matches(&self,ticket:u64,id:&str,selected:&str)->bool{self.ticket==ticket&&id==selected}
+    fn mark(&mut self,message:&backend::Message){
+        if message.unread&&!message.item&&self.mark_in_flight.as_deref()!=Some(&message.id)&&!self.marks.iter().any(|m|m.id==message.id){self.marks.push_back(message.clone());}
+    }
+    fn remove_mark(&mut self,id:&str){self.marks.retain(|m|m.id!=id);}
+}
+
 use store::DraftFile;
 trait DraftFileInfo{fn name(&self)->String;fn size(&self)->Option<u64>;}
 impl DraftFileInfo for DraftFile{
@@ -156,7 +174,7 @@ fn render_mail(ui:&MainWindow,state:&MailState,reset:bool){
     g.set_search_active(state.search_active);g.set_more(!state.search_active&&(state.messages.len() as u64)<state.total);
     g.set_status(if state.messages.is_empty(){"Нет писем".into()}else{"".into()});
     if reset{
-        g.set_reader_body("".into());g.set_reader_address("".into());g.set_attachments(model(vec![]));g.set_detail_ready(false);g.set_can_mark(false);g.set_reader_id("".into());
+        g.set_reader_body("".into());g.set_reader_address("".into());g.set_attachments(model(vec![]));g.set_detail_ready(false);g.set_reader_loading(false);g.set_can_mark(false);g.set_reader_id("".into());
         g.set_revision(g.get_revision().wrapping_add(1));
     }
 }
@@ -175,9 +193,14 @@ fn apply_data(ui:&MainWindow,s:Service,result:Result<Data>,mail:&MailStateRef){
             if !same{if let Err(e)=flush_draft(ui,&mut state){notice(ui,e);}}
             let draft_files=if same{std::mem::take(&mut state.draft_files)}else{vec![]};
             let last_draft=if same{state.last_draft.take()}else{None};
-            *state=MailState{identity:data.identity,folders:data.folders,messages:data.messages,folder:0,total:data.total,attachments:vec![],draft_files,search_active:false,last_draft};
+            let selected=ui.global::<MailData>().get_reader_id();
+            let preserve=same&&state.folder==0&&!state.search_active&&!selected.is_empty()&&data.messages.iter().any(|m|m.id==selected.as_str());
+            let mut reader=if same{std::mem::take(&mut state.reader)}else{ReaderQueue::default()};
+            if !preserve{reader.pending=None;}
+            let attachments=if preserve{std::mem::take(&mut state.attachments)}else{vec![]};
+            *state=MailState{identity:data.identity,folders:data.folders,messages:data.messages,folder:0,total:data.total,attachments,draft_files,search_active:false,last_draft,reader};
             if !same{restore_draft(ui,&mut state);let g=ui.global::<MailData>();g.set_sent_revision(g.get_sent_revision().wrapping_add(1));}else{render_draft_files(ui,&state);}
-            render_mail(ui,&state,true);set_connected(ui,s,true);set_cached(ui,s,false);set_needs_auth(ui,s,false);set_status(ui,s,"Подключена · HTTP".into());
+            render_mail(ui,&state,!preserve);if preserve{restore_reader_index(ui,&state);}set_connected(ui,s,true);set_cached(ui,s,false);set_needs_auth(ui,s,false);set_status(ui,s,"Подключена · HTTP".into());
         }
         Err(error)=>{
             let text=readable_error(&error);
@@ -191,7 +214,7 @@ fn apply_data(ui:&MainWindow,s:Service,result:Result<Data>,mail:&MailStateRef){
 }
 // Rust callbacks run only on the GUI thread. Background requests return owned
 // plain data through a private callback mailbox, never sharing Slint models.
-enum Completed{Move(Result<Option<u64>>,usize),Search(Result<backend::FolderSearch>),Account(Service,Result<Data>,bool,Option<String>),Page(Result<(Vec<backend::Message>,u64,Option<u64>)>,usize,bool),Detail(Result<backend::Detail>,bool),Poll(Result<(Vec<backend::Message>,u64,Option<u64>)>),Download(Result<(String,String,std::path::PathBuf)>),ReadState(Result<Option<u64>>,String,bool),Send(Result<()>)}
+enum Completed{Move(Result<Option<u64>>,usize),Search(Result<backend::FolderSearch>),Account(Service,Result<Data>,bool,Option<String>),Page(Result<(Vec<backend::Message>,u64,Option<u64>)>,usize,bool),Detail(Result<backend::Detail>,ReaderRequest),Poll(Result<(Vec<backend::Message>,u64,Option<u64>)>),Download(Result<(String,String,std::path::PathBuf)>),ReadState(Result<Option<u64>>,String,bool),Send(Result<()>)}
 fn start_account(ui:&MainWindow,s:Service,login:bool,use_saved:bool,auth:&AuthChannel,tx:&Sender<Completed>){
     let g=ui.global::<AccountData>();
     if busy(ui,s)||login&&g.get_auth_stage()!=0{return;}
@@ -294,18 +317,56 @@ fn download(ui:&MainWindow,state:&MailStateRef,id:&str,tx:&Sender<Completed>){
     #[cfg(not(windows))]
     {let _=(file,account,tx);notice(ui,"Сохранение вложений доступно в Windows".into());}
 }
+fn restore_reader_index(ui:&MainWindow,state:&MailState){
+    let g=ui.global::<MailData>();let selected=g.get_reader_id();
+    g.set_poll_index(state.messages.iter().position(|msg|msg.id==selected.as_str()).map(|i|i as i32).unwrap_or(-1));
+    g.set_poll_revision(g.get_poll_revision().wrapping_add(1));
+}
 fn detail(ui:&MainWindow,state:&MailStateRef,id:&str,tx:&Sender<Completed>){
+    if !connected(ui,Service::Mail){return;}
+    let (msg,account)={
+        let state=state.borrow();
+        let Some(msg)=state.messages.iter().find(|m|m.id==id).cloned()else{return;};
+        (msg,state.identity.clone())
+    };
+    let g=ui.global::<MailData>();g.set_reader_id(id.into());
+    state.borrow_mut().attachments.clear();g.set_attachments(model(vec![]));g.set_detail_ready(false);g.set_can_mark(!msg.item);
+    let cache=store::cached_detail(&account,&msg);let has_cache=cache.is_some();
+    let offline=needs_auth(ui,Service::Mail);
+    g.set_reader_loading(!offline);
+    if let Some(d)=cache{
+        render_detail(ui,state,d);
+        if !offline{state.borrow_mut().reader.mark(&msg);}
+    }else{
+        g.set_reader_body(if offline{"Письмо не сохранено в кэше"}else{"Загрузка письма…"}.into());
+        g.set_reader_address(msg.address.clone().into());
+    }
+    if offline{let mut s=state.borrow_mut();s.reader.pending=None;s.reader.ticket=s.reader.ticket.wrapping_add(1);return;}
+    state.borrow_mut().reader.select(msg,has_cache);
+    pump_reader(ui,state,tx);
+}
+// Keep the cookie store and mutations serialized, but never block local selection.
+// The newest pending body load takes priority over background read-state changes.
+fn pump_reader(ui:&MainWindow,state:&MailStateRef,tx:&Sender<Completed>){
     if busy(ui,Service::Mail)||!connected(ui,Service::Mail){return;}
-    let state_ref=state;let state=state.borrow();
-    let Some(msg)=state.messages.iter().find(|m|m.id==id).cloned()else{return;};
-    let account=state.identity.clone();drop(state);
-    let g=ui.global::<MailData>();g.set_reader_id(id.into());state_ref.borrow_mut().attachments.clear();g.set_attachments(model(vec![]));g.set_detail_ready(false);g.set_can_mark(!msg.item);let cache=store::cached_detail(&account,&msg);let has_cache=cache.is_some();
-    if let Some(d)=cache{render_detail(ui,state_ref,d);}
-    else{g.set_reader_body(if needs_auth(ui,Service::Mail){"Письмо не сохранено в кэше"}else{"Загрузка письма…"}.into());g.set_reader_address(msg.address.clone().into());}
-    if needs_auth(ui,Service::Mail){return;}
-    set_busy(ui,Service::Mail,true);
-    let tx=tx.clone();
-    std::thread::spawn(move||{let _=tx.send(Completed::Detail(backend::message_detail(&account,&msg),has_cache));});
+    let g=ui.global::<MailData>();
+    if needs_auth(ui,Service::Mail){
+        let mut s=state.borrow_mut();s.reader.pending=None;s.reader.marks.clear();
+        if g.get_reader_loading(){g.set_reader_loading(false);if !g.get_detail_ready(){g.set_reader_body("Сессия истекла. Подключитесь снова.".into());}}
+        return;
+    }
+    let mut s=state.borrow_mut();let account=s.identity.clone();
+    if let Some(request)=s.reader.pending.take(){
+        if request.message.id==g.get_reader_id().as_str(){
+            drop(s);set_busy(ui,Service::Mail,true);let tx=tx.clone();
+            std::thread::spawn(move||{let result=backend::message_detail(&account,&request.message);let _=tx.send(Completed::Detail(result,request));});return;
+        }
+    }
+    if let Some(msg)=s.reader.marks.pop_front(){
+        s.reader.mark_in_flight=Some(msg.id.clone());
+        drop(s);set_busy(ui,Service::Mail,true);let tx=tx.clone();
+        std::thread::spawn(move||{let result=backend::set_read(&account,&msg,true);let _=tx.send(Completed::ReadState(result,msg.id,true));});
+    }
 }
 // Preserve the previously loaded tail only when it overlaps the refreshed
 // inbox head. Preserve the active reader by ID, even if its item moved away.
@@ -400,7 +461,7 @@ pub fn init(ui:&MainWindow)->slint::Timer{
     let (weak,m,t)=(ui.as_weak(),mail.clone(),tx.clone());
     ui.global::<MailData>().on_set_read(move|id,read|{
         let Some(ui)=weak.upgrade()else{return;};if busy(&ui,Service::Mail)||needs_auth(&ui,Service::Mail)||!connected(&ui,Service::Mail){return;}
-        let state=m.borrow();let Some(msg)=state.messages.iter().find(|msg|msg.id==id.as_str()&&!msg.item).cloned()else{return;};let account=state.identity.clone();drop(state);
+        let mut state=m.borrow_mut();let Some(msg)=state.messages.iter().find(|msg|msg.id==id.as_str()&&!msg.item).cloned()else{return;};let account=state.identity.clone();state.reader.remove_mark(id.as_str());state.reader.mark_in_flight=Some(msg.id.clone());drop(state);
         set_busy(&ui,Service::Mail,true);let t=t.clone();
         std::thread::spawn(move||{let result=backend::set_read(&account,&msg,read);let _=t.send(Completed::ReadState(result,msg.id,read));});
     });
@@ -483,7 +544,7 @@ pub fn init(ui:&MainWindow)->slint::Timer{
                             let mut state=m.borrow_mut();state.folder=folder;if let Some(f)=state.folders.get_mut(folder){f.unread_count=unread;}if !append{state.messages.clear();}
                             let empty=rows.is_empty();
                             for row in rows{if !state.messages.iter().any(|r|r.id==row.id){state.messages.push(row);}}
-                            state.total=if empty{state.messages.len() as u64}else{total};render_mail(&ui,&state,!append);set_cached(&ui,Service::Mail,false);
+                            state.total=if empty{state.messages.len() as u64}else{total};let selected=g.get_reader_id();let preserve=!selected.is_empty()&&state.messages.iter().any(|msg|msg.id==selected.as_str());render_mail(&ui,&state,!append&&!preserve);if preserve{restore_reader_index(&ui,&state);}set_cached(&ui,Service::Mail,false);
                         }
                         Err(e)=>{let text=readable_error(&e);g.set_status(text.clone().into());set_cached(&ui,Service::Mail,true);if expired(&e){set_needs_auth(&ui,Service::Mail,true);set_status(&ui,Service::Mail,text);}}
                     }
@@ -521,9 +582,16 @@ pub fn init(ui:&MainWindow)->slint::Timer{
                 }
                 Completed::ReadState(result,id,read)=>{
                     set_busy(&ui,Service::Mail,false);
+                    let mut state=m.borrow_mut();state.reader.mark_in_flight=None;state.reader.remove_mark(&id);
                     match result{
-                        Ok(count)=>{let mut state=m.borrow_mut();if let Some(msg)=state.messages.iter_mut().find(|msg|msg.id==id){msg.unread=!read;}if let Some(inbox)=state.folders.first_mut(){inbox.unread_count=count;}render_mail(&ui,&state,false);}
-                        Err(e)=>notice(&ui,readable_error(&e))
+                        Ok(count)=>{
+                            if let Some(msg)=state.messages.iter_mut().find(|msg|msg.id==id){msg.unread=!read;}
+                            if let Some(inbox)=state.folders.first_mut(){inbox.unread_count=count;}
+                            // Update only the list and unread count; leave current reader/search status intact.
+                            let g=ui.global::<MailData>();let status=g.get_status();let more=g.get_more();
+                            render_mail(&ui,&state,false);g.set_status(status);g.set_more(more);restore_reader_index(&ui,&state);
+                        }
+                        Err(e)=>{if expired(&e){set_needs_auth(&ui,Service::Mail,true);set_cached(&ui,Service::Mail,true);}notice(&ui,format!("Не удалось обновить статус прочтения: {}",readable_error(&e)));}
                     }
                 }
                 Completed::Send(result)=>{
@@ -535,11 +603,24 @@ pub fn init(ui:&MainWindow)->slint::Timer{
                         let _=flush_draft(&ui,&mut m.borrow_mut());notice(&ui,readable_error(&e));
                     }}
                 }
-                Completed::Detail(result,has_cache)=>{
+                Completed::Detail(result,request)=>{
                     set_busy(&ui,Service::Mail,false);let g=ui.global::<MailData>();
+                    let current=m.borrow().reader.matches(request.ticket,&request.message.id,g.get_reader_id().as_str());
                     match result{
-                        Ok(d)=>{render_detail(&ui,&m,d);set_cached(&ui,Service::Mail,false);set_needs_auth(&ui,Service::Mail,false);}
-                        Err(e)=>{let text=readable_error(&e);if !has_cache{g.set_reader_body(text.clone().into());}else{notice(&ui,text.clone());}set_cached(&ui,Service::Mail,true);if expired(&e){set_needs_auth(&ui,Service::Mail,true);set_status(&ui,Service::Mail,text);}}
+                        Ok(d)=>{
+                            set_cached(&ui,Service::Mail,false);set_needs_auth(&ui,Service::Mail,false);
+                            if current{
+                                render_detail(&ui,&m,d);g.set_reader_loading(false);
+                                let mut state=m.borrow_mut();
+                                // Use the latest confirmed unread status, not a stale request snapshot.
+                                if let Some(msg)=state.messages.iter().find(|msg|msg.id==request.message.id).cloned(){state.reader.mark(&msg);}
+                            }
+                        }
+                        Err(e)=>{
+                            let text=readable_error(&e);set_cached(&ui,Service::Mail,true);
+                            if expired(&e){set_needs_auth(&ui,Service::Mail,true);set_status(&ui,Service::Mail,text.clone());}
+                            if current{g.set_reader_loading(false);if !request.has_cache{g.set_reader_body(text.into());}else{notice(&ui,text);}}
+                        }
                     }
                 }
             }
@@ -548,6 +629,7 @@ pub fn init(ui:&MainWindow)->slint::Timer{
             draft_tick=Instant::now();
             match flush_draft(&ui,&mut m.borrow_mut()){Ok(())=>draft_error=false,Err(e)=>{if !draft_error{notice(&ui,e);draft_error=true;}}}
         }
+        pump_reader(&ui,&m,&poll_tx);
         let current_busy=busy(&ui,Service::Mail);
         if was_busy&&!current_busy{last_mail=Instant::now();}
         was_busy=current_busy;
@@ -557,7 +639,7 @@ pub fn init(ui:&MainWindow)->slint::Timer{
         }
     });
     if let Some(snapshot)=store::cached_bars(){crate::bars_live::apply(ui,snapshot);set_connected(ui,Service::Bars,true);set_cached(ui,Service::Bars,true);}
-    if let Some(data)=store::cached_mailbox(){let mut state=mail.borrow_mut();*state=MailState{identity:data.identity,folders:data.folders,messages:data.messages,folder:0,total:data.total,attachments:vec![],draft_files:vec![],search_active:false,last_draft:None};restore_draft(ui,&mut state);render_mail(ui,&state,true);set_connected(ui,Service::Mail,true);set_cached(ui,Service::Mail,true);}
+    if let Some(data)=store::cached_mailbox(){let mut state=mail.borrow_mut();*state=MailState{identity:data.identity,folders:data.folders,messages:data.messages,folder:0,total:data.total,attachments:vec![],draft_files:vec![],search_active:false,last_draft:None,reader:ReaderQueue::default()};restore_draft(ui,&mut state);render_mail(ui,&state,true);set_connected(ui,Service::Mail,true);set_cached(ui,Service::Mail,true);}
     for s in [Service::Bars,Service::Mail]{update_remembered(ui,s);let saved=backend::saved(s);set_needs_auth(ui,s,!saved);if saved||(s==Service::Mail&&connected(ui,s)&&store::credentials(s).is_some()){start_account(ui,s,false,false,&auth,&tx);}else if connected(ui,s){set_status(ui,s,"Кэш · войдите снова".into());}}
     timer
 }
@@ -566,6 +648,18 @@ pub fn init(ui:&MainWindow)->slint::Timer{
 mod poll_tests{
     use super::*;
     fn msg(id:&str)->backend::Message{backend::Message{id:id.into(),sender:String::new(),address:String::new(),subject:String::new(),preview:String::new(),date:String::new(),unread:false,attachment:false,item:false}}
+    #[test]fn rapid_selection_keeps_only_latest_request_and_drops_stale_results(){
+        let mut q=ReaderQueue::default();q.select(msg("a"),false);let first=q.pending.take().unwrap();
+        q.select(msg("b"),false);q.select(msg("c"),true);
+        assert!(!q.matches(first.ticket,"a","c"));
+        let last=q.pending.take().unwrap();assert_eq!(last.message.id,"c");assert!(q.matches(last.ticket,"c","c"));assert!(!q.matches(last.ticket,"c",""));
+    }
+    #[test]fn auto_read_is_deduplicated_and_never_uses_conversation_action_for_items(){
+        let mut q=ReaderQueue::default();let mut unread=msg("a");unread.unread=true;
+        q.mark(&unread);q.mark(&unread);assert_eq!(q.marks.len(),1);
+        q.mark_in_flight=Some(q.marks.pop_front().unwrap().id);q.mark(&unread);assert!(q.marks.is_empty());
+        unread.id="item".into();unread.item=true;q.mark(&unread);q.mark(&msg("already read"));assert!(q.marks.is_empty());
+    }
     #[test]fn preview_is_single_line(){assert_eq!(single_line("  hello\n\n world\t test"),"hello world test");}
     #[test]fn inbox_poll_preserves_loaded_tail_and_selected_id(){
         let old=vec![msg("a"),msg("b"),msg("c")];let rows=merge_inbox(vec![msg("new"),msg("a"),msg("b")],&old,"c");

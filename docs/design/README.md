@@ -113,3 +113,5 @@ The approved sketches remain the target, but incremental functional work has int
 - Sketch any changed visual decisions in chat before applying them globally; no new design language or cosmetic overhaul during unrelated mail/backend work. Record the final component tokens and verify with runtime screenshots as well as CI.
 
 Mail refinement: the wide folder pane can collapse to an icon-only rail without losing its expanded width preference. Move actions use a transient picker anchored to the initiating toolbar button, rather than a form inside the message body. Local compose controls remain interactive during read requests.
+
+Mail interaction refinement: immediate selected-row feedback and an independent loading state in the reader, with asynchronous read-state updates after showing a message. The folder rail snaps to 44px when dragged below 76px and expands when dragged beyond 100px; keep the divider available in both states. The three-pane layout stays stable during the gesture.
