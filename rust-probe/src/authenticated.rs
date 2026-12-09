@@ -105,7 +105,7 @@ fn expected_mail_identity()->Result<String>{
     session::saved_identity(&session::path(Service::Mail)?).or_else(|_|store::cached_mailbox().map(|m|m.identity).ok_or_else(||"No saved Rust session; run login first.".into()))
 }
 fn open_mail(expected:&str,verify_identity:bool)->Result<(Probe,String,bool)>{
-    let result=(||{
+    let result: Result<(Probe,String)>=(||{
         let (mut probe,id)=restore(Service::Mail)?;
         if id!=expected{return Err("Saved session belongs to another mailbox.".into());}
         if verify_identity {mail::verify(&mut probe,Some(expected)).map_err(|e|{
