@@ -11,7 +11,7 @@ type AuthChannel = Rc<RefCell<Option<Sender<Reply>>>>;
 #[derive(Default)]
 struct MailState {
     identity:String, folders:Vec<backend::Folder>,messages:Vec<backend::Message>,
-    folder:usize,total:u64,attachments:Vec<backend::Attachment>,draft_files:Vec<DraftFile>,search_active:bool,last_draft:Option<store::LocalDraft>,reader:ReaderQueue,
+    folder:usize,total:u64,attachments:Vec<backend::Attachment>,draft_files:Vec<DraftFile>,search_active:bool,last_draft:Option<store::LocalDraft>,reader:ReaderQueue,arrival:crate::desktop::InboxArrival,
 }
 type MailStateRef=Rc<RefCell<MailState>>;
 #[derive(Clone)]
@@ -198,7 +198,8 @@ fn apply_data(ui:&MainWindow,s:Service,result:Result<Data>,mail:&MailStateRef){
             let mut reader=if same{std::mem::take(&mut state.reader)}else{ReaderQueue::default()};
             if !preserve{reader.pending=None;}
             let attachments=if preserve{std::mem::take(&mut state.attachments)}else{vec![]};
-            *state=MailState{identity:data.identity,folders:data.folders,messages:data.messages,folder:0,total:data.total,attachments,draft_files,search_active:false,last_draft,reader};
+            let mut arrival=std::mem::take(&mut state.arrival);crate::desktop::inbox_observed(ui,&mut arrival,&data.identity,&data.messages);
+            *state=MailState{identity:data.identity,folders:data.folders,messages:data.messages,folder:0,total:data.total,attachments,draft_files,search_active:false,last_draft,reader,arrival};
             if !same{restore_draft(ui,&mut state);let g=ui.global::<MailData>();g.set_sent_revision(g.get_sent_revision().wrapping_add(1));}else{render_draft_files(ui,&state);}
             render_mail(ui,&state,!preserve);if preserve{restore_reader_index(ui,&state);}set_connected(ui,s,true);set_cached(ui,s,false);set_needs_auth(ui,s,false);set_status(ui,s,"Подключена · HTTP".into());
         }
@@ -561,7 +562,9 @@ pub fn init(ui:&MainWindow)->slint::Timer{
                     set_busy(&ui,Service::Mail,false);let g=ui.global::<MailData>();
                     match result{
                         Ok((rows,total,unread))=>{
-                            let mut state=m.borrow_mut();state.folder=folder;if let Some(f)=state.folders.get_mut(folder){f.unread_count=unread;}if !append{state.messages.clear();}
+                            let mut state=m.borrow_mut();
+                            if folder==0&&!append{let account=state.identity.clone();crate::desktop::inbox_observed(&ui,&mut state.arrival,&account,&rows);}
+                            state.folder=folder;if let Some(f)=state.folders.get_mut(folder){f.unread_count=unread;}if !append{state.messages.clear();}
                             let empty=rows.is_empty();
                             for row in rows{if !state.messages.iter().any(|r|r.id==row.id){state.messages.push(row);}}
                             state.total=if empty{state.messages.len() as u64}else{total};let selected=g.get_reader_id();let preserve=!selected.is_empty()&&state.messages.iter().any(|msg|msg.id==selected.as_str());render_mail(&ui,&state,!append&&!preserve);if preserve{restore_reader_index(&ui,&state);}set_cached(&ui,Service::Mail,false);
@@ -574,6 +577,7 @@ pub fn init(ui:&MainWindow)->slint::Timer{
                     match result{
                         Ok((rows,total,count))=>{
                             backoff=Duration::ZERO;let mut state=m.borrow_mut();
+                            let account=state.identity.clone();crate::desktop::inbox_observed(&ui,&mut state.arrival,&account,&rows);
                             if let Some(inbox)=state.folders.first_mut(){inbox.unread_count=count;}
                             if state.folder==0&&!state.search_active{
                                 let selected=g.get_reader_id();state.messages=merge_inbox(rows,&state.messages,selected.as_str());state.total=total;
@@ -663,7 +667,7 @@ pub fn init(ui:&MainWindow)->slint::Timer{
         }
     });
     if let Some(snapshot)=store::cached_bars(){crate::bars_live::apply(ui,snapshot);set_connected(ui,Service::Bars,true);set_cached(ui,Service::Bars,true);}
-    if let Some(data)=store::cached_mailbox(){let mut state=mail.borrow_mut();*state=MailState{identity:data.identity,folders:data.folders,messages:data.messages,folder:0,total:data.total,attachments:vec![],draft_files:vec![],search_active:false,last_draft:None,reader:ReaderQueue::default()};restore_draft(ui,&mut state);render_mail(ui,&state,true);set_connected(ui,Service::Mail,true);set_cached(ui,Service::Mail,true);}
+    if let Some(data)=store::cached_mailbox(){let mut state=mail.borrow_mut();*state=MailState{identity:data.identity,folders:data.folders,messages:data.messages,folder:0,total:data.total,attachments:vec![],draft_files:vec![],search_active:false,last_draft:None,reader:ReaderQueue::default(),arrival:Default::default()};restore_draft(ui,&mut state);render_mail(ui,&state,true);set_connected(ui,Service::Mail,true);set_cached(ui,Service::Mail,true);}
     for s in [Service::Bars,Service::Mail]{update_remembered(ui,s);let saved=backend::saved(s);set_needs_auth(ui,s,!saved);if saved||(s==Service::Mail&&connected(ui,s)&&store::credentials(s).is_some()){start_account(ui,s,false,false,&auth,&tx);}else if connected(ui,s){set_status(ui,s,"Кэш · войдите снова".into());}}
     timer
 }

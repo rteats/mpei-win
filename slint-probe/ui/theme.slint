@@ -37,6 +37,9 @@ export global Theme {
 
 // Non-sensitive desktop preferences; the Rust host persists them in live mode.
 export global Preferences {
+    in property <bool> desktop-available:false;
+    in-out property <bool> close-to-tray:false;
+    callback notify-mail(int);
     in-out property <int> page:0;
     in-out property <length> mail-folder-width:142px;
     in-out property <bool> mail-folders-collapsed:false;
