@@ -1,6 +1,6 @@
 use crate::{AccountData,DemoSession,MainWindow,MailData};
 use mpei_rust_probe::{AuthPrompt,Service,Result,authenticated as backend, protected_store as store};
-use slint::{ComponentHandle,ModelRc,VecModel};
+use slint::{ComponentHandle,Model,ModelRc,VecModel};
 use std::{
     cell::RefCell,rc::Rc,collections::VecDeque,
     sync::mpsc::{self,Receiver,Sender},
@@ -174,7 +174,7 @@ fn render_mail(ui:&MainWindow,state:&MailState,reset:bool){
     g.set_search_active(state.search_active);g.set_more(!state.search_active&&(state.messages.len() as u64)<state.total);
     g.set_status(if state.messages.is_empty(){"Нет писем".into()}else{"".into()});
     if reset{
-        g.set_reader_body("".into());g.set_reader_address("".into());g.set_attachments(model(vec![]));g.set_detail_ready(false);g.set_reader_loading(false);g.set_can_mark(false);g.set_reader_id("".into());
+        g.set_reader_body("".into());g.set_reader_address("".into());g.set_reader_error("".into());g.set_reader_links(model(vec![]));g.set_attachments(model(vec![]));g.set_detail_ready(false);g.set_reader_loading(false);g.set_can_mark(false);g.set_reader_id("".into());
         g.set_revision(g.get_revision().wrapping_add(1));
     }
 }
@@ -262,8 +262,24 @@ fn search(ui:&MainWindow,state:&MailStateRef,query:&str,tx:&Sender<Completed>){
 }
 fn render_detail(ui:&MainWindow,state:&MailStateRef,d:backend::Detail){
     let g=ui.global::<MailData>();
+    let mut links=d.links;
+    for link in backend::text_mail_links(&d.body){if links.len()<64&&!links.contains(&link){links.push(link);}}
+    g.set_reader_links(model(links.into_iter().filter_map(|s|backend::safe_mail_link(&s)).map(slint::SharedString::from).collect()));
     g.set_reader_body(backend::normalize_mail_body(&d.body).into());g.set_reader_address(d.address.into());
     let mut state=state.borrow_mut();state.attachments=d.attachments;render_attachments(ui,&state);g.set_detail_ready(true);
+}
+fn open_mail_link(ui:&MainWindow,raw:&str){
+    // Accept only a link from the currently displayed reader, then validate again.
+    let g=ui.global::<MailData>();
+    if !g.get_detail_ready()||!g.get_reader_links().iter().any(|v|v.as_str()==raw){return;}
+    let Some(url)=backend::safe_mail_link(raw)else{return;};
+    #[cfg(windows)] {
+        let target=url.encode_utf16().chain(Some(0)).collect::<Vec<_>>();
+        let verb="open\0".encode_utf16().collect::<Vec<_>>();
+        let result=unsafe{windows_sys::Win32::UI::Shell::ShellExecuteW(std::ptr::null_mut(),verb.as_ptr(),target.as_ptr(),std::ptr::null(),std::ptr::null(),1)};
+        if result as isize<=32{notice(ui,"Не удалось открыть ссылку.".into());}
+    }
+    #[cfg(not(windows))] {let _=url;notice(ui,"Открытие ссылки доступно в Windows".into());}
 }
 fn openable_attachment(path:&std::path::Path)->bool{
     // Do not hand executable/script/shortcut files to Windows ShellExecute.
@@ -329,7 +345,7 @@ fn detail(ui:&MainWindow,state:&MailStateRef,id:&str,tx:&Sender<Completed>){
         let Some(msg)=state.messages.iter().find(|m|m.id==id).cloned()else{return;};
         (msg,state.identity.clone())
     };
-    let g=ui.global::<MailData>();g.set_reader_id(id.into());
+    let g=ui.global::<MailData>();g.set_reader_id(id.into());g.set_reader_error("".into());g.set_reader_links(model(vec![]));
     state.borrow_mut().attachments.clear();g.set_attachments(model(vec![]));g.set_detail_ready(false);g.set_can_mark(!msg.item);
     let cache=store::cached_detail(&account,&msg);let has_cache=cache.is_some();
     let offline=needs_auth(ui,Service::Mail);
@@ -352,19 +368,21 @@ fn pump_reader(ui:&MainWindow,state:&MailStateRef,tx:&Sender<Completed>){
     let g=ui.global::<MailData>();
     if needs_auth(ui,Service::Mail){
         let mut s=state.borrow_mut();s.reader.pending=None;s.reader.marks.clear();
-        if g.get_reader_loading(){g.set_reader_loading(false);if !g.get_detail_ready(){g.set_reader_body("Сессия истекла. Подключитесь снова.".into());}}
+        if g.get_reader_loading(){g.set_reader_loading(false);g.set_reader_error("Сессия истекла. Подключитесь снова.".into());if !g.get_detail_ready(){g.set_reader_body("".into());}}
         return;
     }
     let mut s=state.borrow_mut();let account=s.identity.clone();
     if let Some(request)=s.reader.pending.take(){
         if request.message.id==g.get_reader_id().as_str(){
             drop(s);set_busy(ui,Service::Mail,true);let tx=tx.clone();
+            eprintln!("[mail:reader] starting detail request");
             std::thread::spawn(move||{let result=backend::message_detail(&account,&request.message);let _=tx.send(Completed::Detail(result,request));});return;
         }
     }
     if let Some(msg)=s.reader.marks.pop_front(){
         s.reader.mark_in_flight=Some(msg.id.clone());
         drop(s);set_busy(ui,Service::Mail,true);let tx=tx.clone();
+        eprintln!("[mail:reader] starting queued read-state update");
         std::thread::spawn(move||{let result=backend::set_read(&account,&msg,true);let _=tx.send(Completed::ReadState(result,msg.id,true));});
     }
 }
@@ -444,6 +462,8 @@ pub fn init(ui:&MainWindow)->slint::Timer{
     ui.global::<MailData>().on_download(move|id|{if let Some(ui)=weak.upgrade(){download(&ui,&m,id.as_str(),&t);}});
     let (weak,m)=(ui.as_weak(),mail.clone());
     ui.global::<MailData>().on_open_attachment(move|id|{if let Some(ui)=weak.upgrade(){open_attachment(&ui,&m,id.as_str());}});
+    let weak=ui.as_weak();
+    ui.global::<MailData>().on_open_link(move|url|{if let Some(ui)=weak.upgrade(){open_mail_link(&ui,url.as_str());}});
     let (weak,m,t)=(ui.as_weak(),mail.clone(),tx.clone());
     ui.global::<MailData>().on_move_message(move|id,dest|{
         let Some(ui)=weak.upgrade()else{return;};
@@ -610,7 +630,7 @@ pub fn init(ui:&MainWindow)->slint::Timer{
                         Ok(d)=>{
                             set_cached(&ui,Service::Mail,false);set_needs_auth(&ui,Service::Mail,false);
                             if current{
-                                render_detail(&ui,&m,d);g.set_reader_loading(false);
+                                render_detail(&ui,&m,d);g.set_reader_loading(false);g.set_reader_error("".into());
                                 let mut state=m.borrow_mut();
                                 // Use the latest confirmed unread status, not a stale request snapshot.
                                 if let Some(msg)=state.messages.iter().find(|msg|msg.id==request.message.id).cloned(){state.reader.mark(&msg);}
@@ -619,7 +639,11 @@ pub fn init(ui:&MainWindow)->slint::Timer{
                         Err(e)=>{
                             let text=readable_error(&e);set_cached(&ui,Service::Mail,true);
                             if expired(&e){set_needs_auth(&ui,Service::Mail,true);set_status(&ui,Service::Mail,text.clone());}
-                            if current{g.set_reader_loading(false);if !request.has_cache{g.set_reader_body(text.into());}else{notice(&ui,text);}}
+                            if current{
+                                g.set_reader_loading(false);
+                                g.set_reader_error(if request.has_cache{format!("Кэш · не удалось обновить: {text}")}else{format!("Не удалось загрузить: {text}")}.into());
+                                if !request.has_cache{g.set_reader_body("".into());}
+                            }
                         }
                     }
                 }

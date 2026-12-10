@@ -14,6 +14,9 @@ export global MailData {
     in property <[MailAttachment]> attachments: [];
     in property <bool> detail-ready:false;
     in property <bool> reader-loading:false;
+    in property <string> reader-error:"";
+    in property <[string]> reader-links:[];
+    callback open-link(string);
     in property <bool> can-mark:false;
     in property <int> sent-revision:0;
     in property <string> reader-id:"";
@@ -278,8 +281,28 @@ export component MailPage inherits Rectangle {
                             Text{text:AccountData.live?MailData.reader-address:root.current.address;font-size:11px;color:Theme.muted;wrap:word-wrap;}
                             Rule{}
                             if AccountData.live && MailData.reader-loading && MailData.detail-ready: Text{text:"Обновление письма…";color:Theme.muted;font-size:11px;}
+                            if AccountData.live && !MailData.reader-error.is-empty: HorizontalLayout {
+                                spacing:5px;
+                                Text{text:MailData.reader-error;color:Theme.muted;font-size:11px;wrap:word-wrap;horizontal-stretch:1;vertical-alignment:center;}
+                                ToolButton{glyph:"refresh";hint:"Повторить загрузку письма";plain:true;enabled:!MailData.reader-loading&&!AccountData.mail-needs-auth;activated=>{MailData.open-message(root.current.id);}}
+                            }
                             body-edit:=TextEdit{text:AccountData.live?MailData.reader-body:root.current.body;read-only:true;font-size:13px;wrap:word-wrap;vertical-stretch:1;min-height:80px;}
 
+                            if AccountData.live && MailData.detail-ready && MailData.reader-links.length>0: VerticalLayout {
+                                spacing:3px;
+                                Text{text:"Ссылки в письме";font-size:11px;color:Theme.muted;}
+                                ScrollView{
+                                    height:min(86px,MailData.reader-links.length*28px);horizontal-scrollbar-policy:always-off;
+                                    VerticalLayout{
+                                        spacing:2px;
+                                        for url in MailData.reader-links: HorizontalLayout{
+                                            height:26px;spacing:4px;
+                                            Text{text:url;overflow:elide;wrap:no-wrap;font-size:11px;color:Theme.blue;vertical-alignment:center;horizontal-stretch:1;}
+                                            ToolButton{label:"Открыть";hint:"Открыть ссылку в браузере";plain:true;activated=>{MailData.open-link(url);}}
+                                        }
+                                    }
+                                }
+                            }
                             if root.current.attachment && !AccountData.live: Rectangle {
                                 height:50px;border-radius:4px;background:Theme.surface;border-color:Theme.border;border-width:1px;
                                 Icon{x:9px;y:(parent.height - self.height)/2;width:16px;height:16px;glyph:"attachment";}

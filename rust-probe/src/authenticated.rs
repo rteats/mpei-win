@@ -259,7 +259,7 @@ pub fn folder_page(account:&str,folder:&Folder,offset:u64)->Result<(Vec<Message>
 #[derive(Clone,Debug,Serialize,Deserialize,PartialEq,Eq)]
 pub struct Attachment {pub id:String,pub name:String,pub size:u64}
 #[derive(Clone,Serialize,Deserialize)]
-pub struct Detail {pub body:String,pub address:String,#[serde(default)] pub attachments:Vec<Attachment>}
+pub struct Detail {pub body:String,pub address:String,#[serde(default)] pub attachments:Vec<Attachment>,#[serde(default)] pub links:Vec<String>}
 fn collect_attachments(item:&Value,files:&mut Vec<Attachment>){
     if let Some(rows)=item["Attachments"].as_array(){for a in rows{
         if a["IsInline"].as_bool().unwrap_or(false){continue;}
@@ -282,6 +282,38 @@ pub fn normalize_mail_body(raw:&str)->String{
         lines.push(line);
     }
     lines.join("\n").trim().to_owned()
+}
+// Links are inert data until the user explicitly opens one. Never resolve
+// relative URLs, fetch remote images, or allow file/script/custom schemes.
+pub fn safe_mail_link(raw:&str)->Option<String>{
+    if raw.len()>4096||raw.chars().any(|c|c.is_control()||c.is_whitespace()||c=='\\'){return None;}
+    let url=reqwest::Url::parse(raw).ok()?;
+    if !matches!(url.scheme(),"http"|"https")||url.host_str().is_none()||!url.username().is_empty()||url.password().is_some(){return None;}
+    Some(url.to_string())
+}
+fn add_link(links:&mut Vec<String>,raw:&str){
+    if links.len()>=64{return;}
+    if let Some(url)=safe_mail_link(raw){if !links.contains(&url){links.push(url);}}
+}
+pub fn text_mail_links(body:&str)->Vec<String>{
+    let mut links=vec![];
+    for token in body.split_whitespace(){
+        let token=token.trim_matches(['<','>','"','\'','«','»','(',')','[',']','{','}']);
+        let token=token.trim_end_matches(['.',',',';',':','!']);
+        if token.starts_with("https://")||token.starts_with("http://"){add_link(&mut links,token);}
+    }
+    links
+}
+fn collect_links(item:&Value,body:&str,links:&mut Vec<String>){
+    let raw=item.get("UniqueBody").or_else(||item.get("NormalizedBody")).or_else(||item.get("Body")).unwrap_or(&Value::Null);
+    if raw["BodyType"].as_str().is_some_and(|s|s.eq_ignore_ascii_case("HTML")){
+        let doc=scraper::Html::parse_fragment(&txt(&raw["Value"]));
+        let selector=scraper::Selector::parse("a[href]").expect("constant selector");
+        for a in doc.select(&selector){
+            if let Some(href)=a.value().attr("href"){add_link(links,href);}
+        }
+    }
+    for link in text_mail_links(body){add_link(links,&link);}
 }
 fn plain_body(item:&Value)->String{
     let raw=item.get("UniqueBody").or_else(||item.get("NormalizedBody")).or_else(||item.get("Body")).unwrap_or(&Value::Null);
@@ -315,13 +347,13 @@ pub fn message_detail(account:&str,message:&Message)->Result<Detail>{
     mail_read(account,|probe,identity|message_detail_inner(probe,identity,message))
 }
 fn message_detail_inner(probe:&mut Probe,identity:&str,message:&Message)->Result<Detail>{
-    let mut parts=vec![];let mut address=String::new();let mut single_body=String::new();let mut attachments=vec![];
+    let mut parts=vec![];let mut address=String::new();let mut single_body=String::new();let mut attachments=vec![];let mut links=vec![];
     if message.item {
         let req=json!({"__type":"GetItemRequest:#Exchange","ItemIds":[{"__type":"ItemId:#Exchange","Id":message.id}],"ItemShape":{"__type":"ItemResponseShape:#Exchange","BaseShape":"IdOnly","FilterHtmlContent":true,"BlockExternalImagesIfSenderUntrusted":true,"AddBlankTargetToLinks":true,"ClientSupportsIrm":true,"MaximumBodySize":2097152,"MaximumRecipientsToReturn":10}});
         let r=mail::service(probe,"GetItem",req)?;
         let first=&r["ResponseMessages"]["Items"][0];mail::verify_exchange(first)?;
         let entries=first["Items"].as_array().ok_or("Missing message.")?;
-        for item in entries {collect_attachments(item,&mut attachments);parts.push(plain_body(item));address=txt(&item["From"]["Mailbox"]["EmailAddress"]);}
+        for item in entries {collect_attachments(item,&mut attachments);let body=plain_body(item);collect_links(item,&body,&mut links);parts.push(body);address=txt(&item["From"]["Mailbox"]["EmailAddress"]);}
     } else {
         let req=json!({"__type":"GetConversationItemsRequest:#Exchange","Conversations":[{"__type":"ConversationRequestType:#Exchange","ConversationId":{"__type":"ItemId:#Exchange","Id":message.id},"SyncState":""}],"ItemShape":{"__type":"ItemResponseShape:#Exchange","BaseShape":"IdOnly","FilterHtmlContent":true,"BlockExternalImagesIfSenderUntrusted":true,"AddBlankTargetToLinks":true,"ClientSupportsIrm":false,"MaximumBodySize":2097152,"MaximumRecipientsToReturn":10},"ShapeName":"ItemPartUniqueBody","SortOrder":"DateOrderDescending","MaxItemsToReturn":100});
         let r=mail::service(probe,"GetConversationItems",req)?;
@@ -331,7 +363,7 @@ fn message_detail_inner(probe:&mut Probe,identity:&str,message:&Message)->Result
             let from=item.get("From").or_else(||item.get("Sender")).unwrap_or(&Value::Null);
             if address.is_empty(){address=txt(&from["Mailbox"]["EmailAddress"]);}
             let sender=txt(&from["Mailbox"]["Name"]);
-            collect_attachments(item,&mut attachments);let body=plain_body(item);single_body=body.clone();
+            collect_attachments(item,&mut attachments);let body=plain_body(item);collect_links(item,&body,&mut links);single_body=body.clone();
             let date=thread_date(&txt(&item["DateTimeReceived"]));
             let heading=if date.is_empty(){sender}else{format!("{sender} · {date}")};
             parts.push(format!("{heading}\n{body}"));
@@ -339,7 +371,7 @@ fn message_detail_inner(probe:&mut Probe,identity:&str,message:&Message)->Result
     }
     if parts.is_empty(){return Err("Message body unavailable.".into());}
     save_mail(probe,identity)?;
-    let detail=Detail{body:if parts.len()==1&&!message.item{single_body}else{parts.join("\n\n──────────\n\n")},address,attachments};store::cache_detail(identity,message,&detail);Ok(detail)
+    let detail=Detail{body:if parts.len()==1&&!message.item{single_body}else{parts.join("\n\n──────────\n\n")},address,attachments,links};store::cache_detail(identity,message,&detail);Ok(detail)
 }
 
 fn confirmed(response:&Value)->Result<&Value>{
@@ -501,6 +533,17 @@ mod tests {
         assert_eq!(action,"MoveItem");
         assert_eq!(r["ItemIds"][0]["Id"],"conversation");
         assert_eq!(r["ToFolderId"]["BaseFolderId"]["Id"],"inbox");
+    }
+    #[test] fn mail_links_are_explicit_http_urls_only(){
+        let body="See https://example.org/a, and https://example.org/a. file:///C:/test.exe";
+        assert_eq!(text_mail_links(body),vec!["https://example.org/a".to_owned()]);
+        assert!(safe_mail_link("javascript:alert(1)").is_none());
+        assert!(safe_mail_link("https://user:pass@example.org/").is_none());
+        assert!(safe_mail_link("file:///C:/test.exe").is_none());
+        assert!(safe_mail_link("https://example.org/\n").is_none());
+        let item=json!({"Body":{"BodyType":"HTML","Value":"<a href='https://example.org/real'>click</a><a href='file:///x'>bad</a>"}});
+        let mut links=vec![];collect_links(&item,"",&mut links);
+        assert_eq!(links,vec!["https://example.org/real".to_owned()]);
     }
     #[test] fn mail_body_removes_padding_but_keeps_paragraphs(){
         assert_eq!(normalize_mail_body(" \r\n \n Добрый день!  \n\n \nМатериалы\n \n"),"Добрый день!\n\nМатериалы");

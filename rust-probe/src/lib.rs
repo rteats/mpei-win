@@ -102,6 +102,8 @@ impl Probe {
             }
             let mut req = self.client.request(method.clone(), url.clone());
             if matches!(stage,"CreateItem"|"CreateAttachment"|"UpdateItem"){req=req.timeout(Duration::from_secs(90));}
+            // A stalled reader must not monopolize the serialized mailbox queue.
+            if matches!(stage,"GetConversationItems"|"GetItem"){req=req.timeout(Duration::from_secs(12));}
             for (name, value) in &opt.headers { req = req.header(name.as_str(), value.as_str()); }
             let cookie = self.cookies.get_request_values(&url).map(|(n,v)| format!("{n}={v}")).collect::<Vec<_>>().join("; ");
             if !cookie.is_empty() {
@@ -111,13 +113,17 @@ impl Probe {
             if let Some((user, password)) = &self.auth { req = req.basic_auth(user, Some(password)); }
             if method == Method::POST { req = req.body(body.clone()); }
             let start = Instant::now();
+            // Never log a URL, query, request/response body, account or headers.
+            eprintln!("[{}:{stage}] {method} started",self.service.name());
             let mut reply = req.send().map_err(|e| {
-                if e.is_timeout() { "Transport timeout; no retry.".to_owned() }
-                else if e.is_connect() { "Connection/TLS failure; no retry.".to_owned() }
-                else { "HTTP transport failure; no retry.".to_owned() }
+                let reason=if e.is_timeout() {"Transport timeout; no retry."}
+                    else if e.is_connect() {"Connection/TLS failure; no retry."}
+                    else {"HTTP transport failure; no retry."};
+                eprintln!("[{}:{stage}] {method} FAILED: {reason} ({:.2}s)",self.service.name(),start.elapsed().as_secs_f64());
+                format!("{stage}: {reason}")
             })?;
             let status = reply.status().as_u16();
-            println!("[{stage}] {method} {:?} {status} ({:.2}s)", reply.version(), start.elapsed().as_secs_f64());
+            eprintln!("[{}:{stage}] {method} {:?} {status} headers ({:.2}s)",self.service.name(),reply.version(),start.elapsed().as_secs_f64());
             for value in reply.headers().get_all(header::SET_COOKIE).iter() {
                 if let Ok(cookie) = value.to_str() { let _ = self.cookies.parse(cookie, &url); }
             }
@@ -143,9 +149,16 @@ impl Probe {
             let mut bytes = Vec::new();
             if !opt.skip_body {
                 let limit = if self.service == Service::Bars { 2_000_000 } else if stage == "GetAttachment" { 30_000_000 } else { 5_000_000 };
-                Read::by_ref(&mut reply).take(limit + 1).read_to_end(&mut bytes).map_err(|_| "Response read failed.")?;
-                if bytes.len() as u64 > limit { return Err("Response too large.".into()); }
+                Read::by_ref(&mut reply).take(limit + 1).read_to_end(&mut bytes).map_err(|_| {
+                    eprintln!("[{}:{stage}] response body FAILED ({:.2}s)",self.service.name(),start.elapsed().as_secs_f64());
+                    format!("{stage}: Response read failed.")
+                })?;
+                if bytes.len() as u64 > limit {
+                    eprintln!("[{}:{stage}] response exceeds configured limit",self.service.name());
+                    return Err(format!("{stage}: Response too large."));
+                }
             }
+            eprintln!("[{}:{stage}] completed: {} bytes ({:.2}s)",self.service.name(),bytes.len(),start.elapsed().as_secs_f64());
             return Ok(Page { url, status, body: String::from_utf8_lossy(&bytes).into_owned() });
         }
         Err("Too many redirects.".into())
