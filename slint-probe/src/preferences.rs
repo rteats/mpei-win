@@ -7,12 +7,12 @@ use std::{cell::RefCell,path::{Path,PathBuf},rc::Rc,time::Duration};
 #[derive(Clone,Debug,PartialEq,Serialize,Deserialize)]
 #[serde(default)]
 struct Settings {
-    theme:i32,mail_interval:i32,mail_notifications:bool,close_to_tray:bool,page:i32,
+    theme:i32,mail_interval:i32,mail_notifications:bool,bars_notifications:bool,bars_interval:i32,close_to_tray:bool,page:i32,
     mail_folder_width:f32,mail_folders_collapsed:bool,mail_list_width:f32,bars_list_share:f32,bars_grade_width:f32,
     window_width:f32,window_height:f32,
 }
 impl Default for Settings {
-    fn default()->Self{Self{theme:0,mail_interval:2,mail_notifications:true,close_to_tray:false,page:0,mail_folder_width:142.,mail_folders_collapsed:false,mail_list_width:260.,bars_list_share:0.47,bars_grade_width:0.,window_width:930.,window_height:490.}}
+    fn default()->Self{Self{theme:0,mail_interval:2,mail_notifications:true,bars_notifications:true,bars_interval:15,close_to_tray:false,page:0,mail_folder_width:142.,mail_folders_collapsed:false,mail_list_width:260.,bars_list_share:0.47,bars_grade_width:0.,window_width:930.,window_height:490.}}
 }
 fn bounded(value:f32,default:f32,min:f32,max:f32)->f32{
     if value.is_finite(){value.clamp(min,max)}else{default}
@@ -23,6 +23,7 @@ impl Settings {
         self.theme=if (0..=2).contains(&self.theme){self.theme}else{d.theme};
         self.page=if (0..=3).contains(&self.page){self.page}else{d.page};
         self.mail_interval=if [1,2,5,15].contains(&self.mail_interval){self.mail_interval}else{d.mail_interval};
+        self.bars_interval=if [0,5,15,30,60].contains(&self.bars_interval){self.bars_interval}else{d.bars_interval};
         self.mail_folder_width=bounded(self.mail_folder_width,d.mail_folder_width,110.,600.);
         self.mail_list_width=bounded(self.mail_list_width,d.mail_list_width,195.,1200.);
         self.bars_list_share=bounded(self.bars_list_share,d.bars_list_share,0.2,0.8);
@@ -47,7 +48,7 @@ fn write(path:&Path,s:&Settings)->std::io::Result<()>{
 }
 fn apply(ui:&MainWindow,s:&Settings){
     ui.global::<Theme>().invoke_set_mode(s.theme);
-    let g=ui.global::<DemoSession>();g.set_mail_interval(s.mail_interval);g.set_mail_notifications(s.mail_notifications);
+    let g=ui.global::<DemoSession>();g.set_mail_interval(s.mail_interval);g.set_mail_notifications(s.mail_notifications);g.set_bars_notifications(s.bars_notifications);g.set_bars_interval(s.bars_interval);
     let p=ui.global::<Preferences>();
     p.set_close_to_tray(s.close_to_tray);p.set_page(s.page);p.set_mail_folder_width(s.mail_folder_width);p.set_mail_folders_collapsed(s.mail_folders_collapsed);p.set_mail_list_width(s.mail_list_width);
     p.set_bars_list_share(s.bars_list_share);p.set_bars_grade_width(s.bars_grade_width);
@@ -55,7 +56,7 @@ fn apply(ui:&MainWindow,s:&Settings){
 }
 fn capture(ui:&MainWindow,old:&Settings)->Settings{
     let g=ui.global::<DemoSession>();let p=ui.global::<Preferences>();let win=ui.window();
-    let mut next=Settings{theme:ui.global::<Theme>().get_mode(),mail_interval:g.get_mail_interval(),mail_notifications:g.get_mail_notifications(),close_to_tray:p.get_close_to_tray(),page:p.get_page(),mail_folder_width:p.get_mail_folder_width(),mail_folders_collapsed:p.get_mail_folders_collapsed(),mail_list_width:p.get_mail_list_width(),bars_list_share:p.get_bars_list_share(),bars_grade_width:p.get_bars_grade_width(),window_width:old.window_width,window_height:old.window_height};
+    let mut next=Settings{theme:ui.global::<Theme>().get_mode(),mail_interval:g.get_mail_interval(),mail_notifications:g.get_mail_notifications(),bars_notifications:g.get_bars_notifications(),bars_interval:g.get_bars_interval(),close_to_tray:p.get_close_to_tray(),page:p.get_page(),mail_folder_width:p.get_mail_folder_width(),mail_folders_collapsed:p.get_mail_folders_collapsed(),mail_list_width:p.get_mail_list_width(),bars_list_share:p.get_bars_list_share(),bars_grade_width:p.get_bars_grade_width(),window_width:old.window_width,window_height:old.window_height};
     if !win.is_maximized()&&!win.is_fullscreen(){
         let size=slint::LogicalSize::from_physical(win.size(),win.scale_factor());
         if size.width>=430.&&size.height>=350.{next.window_width=size.width.round();next.window_height=size.height.round();}

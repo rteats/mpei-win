@@ -40,6 +40,7 @@ export global Preferences {
     in property <bool> desktop-available:false;
     in-out property <bool> close-to-tray:false;
     callback notify-mail(int);
+    callback notify-bars(int);
     in-out property <int> page:0;
     in-out property <length> mail-folder-width:142px;
     in-out property <bool> mail-folders-collapsed:false;
@@ -52,6 +53,8 @@ export global DemoSession {
     in-out property <bool> bars-connected: true;
     in-out property <bool> mail-connected: true;
     in-out property <bool> mail-notifications: true;
+    in-out property <bool> bars-notifications: true;
+    in-out property <int> bars-interval:15;
     in-out property <int> mail-interval: 2;
     in-out property <string> notice: "";
 }

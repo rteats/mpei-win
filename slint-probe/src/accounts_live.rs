@@ -215,7 +215,7 @@ fn apply_data(ui:&MainWindow,s:Service,result:Result<Data>,mail:&MailStateRef){
 }
 // Rust callbacks run only on the GUI thread. Background requests return owned
 // plain data through a private callback mailbox, never sharing Slint models.
-enum Completed{Move(Result<Option<u64>>,usize),Search(Result<backend::FolderSearch>),Account(Service,Result<Data>,bool,Option<String>),Page(Result<(Vec<backend::Message>,u64,Option<u64>)>,usize,bool),Detail(Result<backend::Detail>,ReaderRequest),Poll(Result<(Vec<backend::Message>,u64,Option<u64>)>),Download(Result<(String,String,std::path::PathBuf)>),ReadState(Result<Option<u64>>,String,bool),Send(Result<()>)}
+enum Completed{BarsPoll(Result<backend::BarsSnapshot>),Move(Result<Option<u64>>,usize),Search(Result<backend::FolderSearch>),Account(Service,Result<Data>,bool,Option<String>),Page(Result<(Vec<backend::Message>,u64,Option<u64>)>,usize,bool),Detail(Result<backend::Detail>,ReaderRequest),Poll(Result<(Vec<backend::Message>,u64,Option<u64>)>),Download(Result<(String,String,std::path::PathBuf)>),ReadState(Result<Option<u64>>,String,bool),Send(Result<()>)}
 fn start_account(ui:&MainWindow,s:Service,login:bool,use_saved:bool,auth:&AuthChannel,tx:&Sender<Completed>){
     let g=ui.global::<AccountData>();
     if busy(ui,s)||login&&g.get_auth_stage()!=0{return;}
@@ -525,13 +525,36 @@ pub fn init(ui:&MainWindow)->slint::Timer{
     let (weak,m)=(ui.as_weak(),mail.clone());
     ui.global::<MailData>().on_acknowledge_send(move||{if let Some(ui)=weak.upgrade(){if ui.global::<MailData>().get_sending(){return;}ui.global::<MailData>().set_send_pending(false);if let Err(e)=flush_draft(&ui,&mut m.borrow_mut()){notice(&ui,e);}}});
     let (weak,m,a,poll_tx)=(ui.as_weak(),mail.clone(),auth.clone(),tx.clone());
+    let mut grade_tracker=crate::bars_live::GradeArrival::default();
+    let mut displayed_bars:Option<backend::BarsSnapshot>=None;
+    let mut deferred_bars:Option<backend::BarsSnapshot>=None;
+    let mut last_bars=Instant::now();let mut bars_backoff=Duration::ZERO;
     let mut last_mail=Instant::now();let mut was_busy=false;let mut backoff=Duration::ZERO;let mut draft_tick=Instant::now();let mut draft_error=false;
     let timer=slint::Timer::default();
     timer.start(slint::TimerMode::Repeated,Duration::from_millis(40),move||{
         let Some(ui)=weak.upgrade()else{return;};
         while let Ok(done)=rx.try_recv(){
-            if !matches!(&done,Completed::Account(Service::Bars,..)){last_mail=Instant::now();}
+            if !matches!(&done,Completed::Account(Service::Bars,..)|Completed::BarsPoll(_)){last_mail=Instant::now();}
             match done{
+                Completed::BarsPoll(result)=>{
+                    last_bars=Instant::now();set_busy(&ui,Service::Bars,false);
+                    match result{
+                        Ok(snapshot)=>{
+                            bars_backoff=Duration::ZERO;
+                            crate::bars_live::observe_grades(&ui,&mut grade_tracker,&snapshot);
+                            set_cached(&ui,Service::Bars,false);set_needs_auth(&ui,Service::Bars,false);
+                            set_status(&ui,Service::Bars,"Подключён · HTTP".into());
+                            if displayed_bars.as_ref()!=Some(&snapshot){deferred_bars=Some(snapshot);}else{deferred_bars=None;}
+                        }
+                        Err(e)=>{
+                            bars_backoff=if bars_backoff.is_zero(){Duration::from_secs(900)}else{(bars_backoff*2).min(Duration::from_secs(3600))};
+                            set_cached(&ui,Service::Bars,true);
+                            if expired(&e){set_needs_auth(&ui,Service::Bars,true);}
+                            set_status(&ui,Service::Bars,readable_error(&e));
+                            eprintln!("[bars:poll] refresh failed; waiting for next interval or manual sign-in");
+                        }
+                    }
+                }
                 Completed::Move(result,folder)=>{
                     set_busy(&ui,Service::Mail,false);
                     match result{
@@ -556,6 +579,14 @@ pub fn init(ui:&MainWindow)->slint::Timer{
                 }
                 Completed::Account(s,result,login,warning)=>{
                     if login{ui.global::<AccountData>().set_auth_stage(0);ui.global::<AccountData>().set_auth_service(0);*a.borrow_mut()=None;}
+                    if s==Service::Bars{
+                        last_bars=Instant::now();
+                        if let Ok(Data::Bars(snapshot))=&result{
+                            if login{grade_tracker=Default::default();}
+                            crate::bars_live::observe_grades(&ui,&mut grade_tracker,snapshot);
+                            displayed_bars=Some(snapshot.clone());deferred_bars=None;bars_backoff=Duration::ZERO;
+                        }
+                    }
                     apply_data(&ui,s,result,&m);if let Some(w)=warning{notice(&ui,w);}
                 }
                 Completed::Page(result,folder,append)=>{
@@ -656,6 +687,21 @@ pub fn init(ui:&MainWindow)->slint::Timer{
         if draft_tick.elapsed()>=Duration::from_secs(1){
             draft_tick=Instant::now();
             match flush_draft(&ui,&mut m.borrow_mut()){Ok(())=>draft_error=false,Err(e)=>{if !draft_error{notice(&ui,e);draft_error=true;}}}
+        }
+        // Keep the open inspector and its local forecast intact until it is
+        // closed. Background notifications need not reset interactive UI.
+        if !connected(&ui,Service::Bars){
+            grade_tracker=Default::default();displayed_bars=None;deferred_bars=None;bars_backoff=Duration::ZERO;
+        }else if !busy(&ui,Service::Bars){
+            if ui.global::<crate::BarsData>().get_selected_index()<0{
+                if let Some(snapshot)=deferred_bars.take(){displayed_bars=Some(snapshot.clone());crate::bars_live::apply(&ui,snapshot);}
+            }
+            let minutes=ui.global::<DemoSession>().get_bars_interval().clamp(0,60);
+            if minutes>0&&!needs_auth(&ui,Service::Bars)&&last_bars.elapsed()>=Duration::from_secs(minutes as u64*60).max(bars_backoff){
+                last_bars=Instant::now();set_busy(&ui,Service::Bars,true);
+                let tx=poll_tx.clone();
+                std::thread::spawn(move||{let _=tx.send(Completed::BarsPoll(backend::grades(None)));});
+            }
         }
         pump_reader(&ui,&m,&poll_tx);
         let current_busy=busy(&ui,Service::Mail);

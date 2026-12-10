@@ -5,7 +5,7 @@ use serde_json::{Value,json};
 use serde::{Deserialize,Serialize};
 use crate::protected_store as store;
 
-#[derive(Clone,Serialize,Deserialize)]
+#[derive(Clone,PartialEq,Eq,Serialize,Deserialize)]
 pub struct BarsSnapshot {
     pub identity: String,
     pub disciplines: Vec<(String, Vec<Vec<String>>)>,

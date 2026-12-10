@@ -59,13 +59,14 @@ mod native {
         UI::{Shell::*,WindowsAndMessaging::*},
     };
     const CALLBACK:u32=WM_APP+10;
-    enum Command{Notify(i32),Stop}
+    enum Command{Notify(i32,bool),Stop}
     #[derive(Clone,Copy)]
-    enum Event{Open,Mail,Exit}
+    enum Event{Open,Mail,Bars,Exit}
     thread_local! {
         static EVENTS:RefCell<Option<Sender<Event>>>=const{RefCell::new(None)};
         static TASKBAR:Cell<u32>=const{Cell::new(0)};
         static ADDED:Cell<bool>=const{Cell::new(false)};
+        static BALLOON_BARS:Cell<bool>=const{Cell::new(false)};
     }
     fn wide(s:&str)->Vec<u16>{s.encode_utf16().chain(Some(0)).collect()}
     fn put(dst:&mut [u16],s:&str){
@@ -89,7 +90,7 @@ mod native {
     fn show_menu(hwnd:HWND){
         unsafe{
             let menu=CreatePopupMenu();if menu.is_null(){return;}
-            for (id,label) in [(1,"Открыть MPEI Lite"),(2,"Почта")]{
+            for (id,label) in [(1,"Открыть MPEI Lite"),(2,"Почта"),(4,"БАРС")]{
                 AppendMenuW(menu,MF_STRING,id,wide(label).as_ptr());
             }
             AppendMenuW(menu,MF_SEPARATOR,0,std::ptr::null());
@@ -98,7 +99,7 @@ mod native {
             if GetCursorPos(&mut point)!=0{
                 SetForegroundWindow(hwnd);
                 let choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON,point.x,point.y,0,hwnd,std::ptr::null());
-                match choice{1=>emit(Event::Open),2=>emit(Event::Mail),3=>emit(Event::Exit),_=>{}}
+                match choice{1=>emit(Event::Open),2=>emit(Event::Mail),4=>emit(Event::Bars),3=>emit(Event::Exit),_=>{}}
                 PostMessageW(hwnd,WM_NULL,0,0);
             }
             DestroyMenu(menu);
@@ -109,7 +110,7 @@ mod native {
             match l as u32{
                 WM_LBUTTONUP|WM_LBUTTONDBLCLK=>emit(Event::Open),
                 WM_RBUTTONUP|WM_CONTEXTMENU=>show_menu(hwnd),
-                NIN_BALLOONUSERCLICK=>emit(Event::Mail),
+                NIN_BALLOONUSERCLICK=>emit(if BALLOON_BARS.with(Cell::get){Event::Bars}else{Event::Mail}),
                 _=>{}
             }
             return 0;
@@ -119,12 +120,13 @@ mod native {
         }
         unsafe{DefWindowProcW(hwnd,msg,w,l)}
     }
-    fn balloon(hwnd:HWND,count:i32){
+    fn balloon(hwnd:HWND,count:i32,bars:bool){
+        BALLOON_BARS.with(|v|v.set(bars));
         let mut n=icon_data(hwnd);
         n.uFlags=NIF_INFO;
         n.dwInfoFlags=NIIF_INFO|NIIF_RESPECT_QUIET_TIME;
         put(&mut n.szInfoTitle,"MPEI Lite");
-        let text=if count==0{"Проверка уведомлений".to_owned()}else{format!("Новые письма: {count}")};
+        let text=if count==0{"Проверка уведомлений".to_owned()}else if bars{format!("БАРС · новые или изменённые оценки: {count}")}else{format!("Новые письма: {count}")};
         put(&mut n.szInfo,&text);
         if unsafe{Shell_NotifyIconW(NIM_MODIFY,&n)}==0{eprintln!("[desktop] Windows notification was not accepted");}
     }
@@ -153,7 +155,7 @@ mod native {
                 }
                 loop{
                     match commands.try_recv(){
-                        Ok(Command::Notify(count))=>{if ADDED.with(|v|v.get()){balloon(hwnd,count);}},
+                        Ok(Command::Notify(count,bars))=>{if ADDED.with(|v|v.get()){balloon(hwnd,count,bars);}},
                         Ok(Command::Stop)|Err(mpsc::TryRecvError::Disconnected)=>break 'looping,
                         Err(mpsc::TryRecvError::Empty)=>break,
                     }
@@ -179,8 +181,8 @@ mod native {
             if self.worker.as_ref().is_some_and(|t|t.is_finished()){if let Some(t)=self.worker.take(){let _=t.join();}}
         }
     }
-    fn show(ui:&MainWindow,mail:bool){
-        if mail{ui.global::<Preferences>().set_page(2);}
+    fn show(ui:&MainWindow,page:Option<i32>){
+        if let Some(page)=page{ui.global::<Preferences>().set_page(page);}
         let _=ui.show();ui.window().set_minimized(false);
         // Best-effort foreground activation, subject to Windows focus rules.
     }
@@ -192,24 +194,27 @@ mod native {
         }
         ui.global::<Preferences>().set_desktop_available(true);
         let sender=commands.clone();
-        ui.global::<Preferences>().on_notify_mail(move|count|{let _=sender.send(Command::Notify(count));});
+        ui.global::<Preferences>().on_notify_mail(move|count|{let _=sender.send(Command::Notify(count,false));});
+        let sender=commands.clone();
+        ui.global::<Preferences>().on_notify_bars(move|count|{let _=sender.send(Command::Notify(count,true));});
         let weak=ui.as_weak();
         let timer=slint::Timer::default();
         timer.start(slint::TimerMode::Repeated,Duration::from_millis(100),move||{
             let Some(ui)=weak.upgrade()else{return;};
             loop{
                 match event_rx.try_recv(){
-                    Ok(Event::Open)=>show(&ui,false),
-                    Ok(Event::Mail)=>show(&ui,true),
+                    Ok(Event::Open)=>show(&ui,None),
+                    Ok(Event::Mail)=>show(&ui,Some(2)),
+                    Ok(Event::Bars)=>show(&ui,Some(1)),
                     Ok(Event::Exit)=>{
                         if ui.global::<MailData>().get_sending()||ui.global::<AccountData>().get_auth_stage()>0{
-                            show(&ui,false);ui.global::<DemoSession>().set_notice("Сначала завершите вход или отправку письма.".into());
+                            show(&ui,None);ui.global::<DemoSession>().set_notice("Сначала завершите вход или отправку письма.".into());
                         }else{ui.global::<MailData>().invoke_persist_draft();let _=slint::quit_event_loop();}
                     }
                     Err(mpsc::TryRecvError::Empty)=>break,
                     Err(mpsc::TryRecvError::Disconnected)=>{
                         if ui.global::<Preferences>().get_desktop_available(){
-                            ui.global::<Preferences>().set_desktop_available(false);show(&ui,false);
+                            ui.global::<Preferences>().set_desktop_available(false);show(&ui,None);
                         }
                         break;
                     }

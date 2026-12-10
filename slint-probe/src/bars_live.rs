@@ -63,6 +63,45 @@ fn subject(title:&str,rows:&[Vec<String>])->Subject{
     }
     s
 }
+// Compare authoritative marks only, never weekly KM placeholders or planner values.
+// Ambiguous duplicate labels and newly discovered rows establish a baseline.
+#[derive(Default)]
+pub struct GradeArrival{
+    scope:Option<(String,String)>,
+    marks:std::collections::BTreeMap<(String,String),i32>,
+}
+impl GradeArrival{
+    pub fn observe(&mut self,snapshot:&BarsSnapshot)->usize{
+        if snapshot.identity.trim().is_empty()||snapshot.semester.trim().is_empty()||snapshot.disciplines.is_empty(){return 0;}
+        let scope=(snapshot.identity.clone(),snapshot.semester.trim().to_owned());
+        let same=self.scope.as_ref()==Some(&scope);
+        if !same{self.marks.clear();self.scope=Some(scope);}
+        let mut next=std::collections::BTreeMap::new();
+        let mut duplicates=std::collections::BTreeSet::new();
+        for (title,rows) in &snapshot.disciplines{
+            let s=subject(title,rows);
+            for (name,mark) in s.activities.iter().map(|a|(format!("km:{}",a.name),a.mark)).chain(std::iter::once(("final".to_owned(),grade(&s.final_mark)))){
+                let key=(title.clone(),name);
+                if next.insert(key.clone(),mark).is_some(){duplicates.insert(key);}
+            }
+        }
+        let mut count=0;
+        for key in duplicates{next.remove(&key);self.marks.remove(&key);}
+        for (key,mark) in next{
+            // A missing/ambiguous row is not a grade removal. Only compare rows
+            // seen in both snapshots; a removed mark can later be entered again.
+            if same&&mark>0&&self.marks.get(&key).is_some_and(|old|*old!=mark){count+=1;}
+            self.marks.insert(key,mark);
+        }
+        count
+    }
+}
+pub fn observe_grades(ui:&MainWindow,tracker:&mut GradeArrival,snapshot:&BarsSnapshot){
+    let n=tracker.observe(snapshot);
+    if n>0&&ui.global::<crate::DemoSession>().get_bars_notifications()&&ui.global::<crate::Preferences>().get_desktop_available(){
+        ui.global::<crate::Preferences>().invoke_notify_bars(n.min(i32::MAX as usize) as i32);
+    }
+}
 fn eligible(s:&Subject)->bool{
     s.assessment.to_lowercase().contains("экзамен")&&s.activities.iter().all(|a|a.weight>0&&(a.actual.is_empty()||a.mark>0))&&
         s.activities.iter().map(|a|a.weight).sum::<i32>()==100&&s.activities.iter().any(|a|a.actual.is_empty())
@@ -161,6 +200,25 @@ pub fn apply(ui:&MainWindow,snapshot:BarsSnapshot){
 #[cfg(test)]
 mod tests{
     use super::*;
+    fn snapshot(identity:&str,semester:&str,mark:&str,final_mark:&str)->BarsSnapshot{
+        BarsSnapshot{identity:identity.into(),semester:semester.into(),profile:String::new(),weekly:vec![],attendance:vec![],
+            disciplines:vec![("Тест, Иванов, Экзамен, 2026".into(),vec![
+                vec!["1. Работа".into(),"100%".into(),"4".into(),mark.into()],
+                vec!["Итоговая оценка".into(),final_mark.into()]
+            ])]}
+    }
+    #[test]fn grade_notifications_track_real_changes_and_scope(){
+        let mut t=GradeArrival::default();
+        assert_eq!(t.observe(&snapshot("a","fall","","")),0);
+        assert_eq!(t.observe(&snapshot("a","fall","5 (10.12.26)","")),1);
+        assert_eq!(t.observe(&snapshot("a","fall","5 (11.12.26)","")),0);
+        assert_eq!(t.observe(&snapshot("a","fall","4","5")),2);
+        assert_eq!(t.observe(&snapshot("a","fall","4","5")),0);
+        assert_eq!(t.observe(&snapshot("a","spring","5","5")),0);
+        assert_eq!(t.observe(&snapshot("b","spring","2","2")),0);
+        assert_eq!(t.observe(&snapshot("b","spring","","2")),0);
+        assert_eq!(t.observe(&snapshot("b","spring","3","2")),1);
+    }
     #[test]fn weekly_grades_are_individual_and_non_grades_are_neutral(){
         use slint::Model;
         let c=weekly_cell("5 2 3 6");
