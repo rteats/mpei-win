@@ -1,4 +1,4 @@
-import { ScrollView, ComboBox } from "std-widgets.slint";
+import { ScrollView, ComboBox, TextEdit } from "std-widgets.slint";
 import { Theme, DemoSession, AccountData, Preferences } from "theme.slint";
 import { ToolButton, Heading, Rule } from "widgets.slint";
 import { Icon } from "icon.slint";
@@ -113,7 +113,7 @@ export component SettingsPage inherits Rectangle {
                 }
                 if AccountData.live && Preferences.desktop-available: SettingRow{glyph:"mail";label:"Проверить уведомления";activated=>{Preferences.notify-mail(0);}}
                 SettingRow{glyph:"refresh";label:"Проверить обновления";activated=>{root.info-page=1;}}
-                SettingRow{glyph:"info";label:"Диагностика";activated=>{root.info-page=2;}}
+                SettingRow{glyph:"info";label:"Диагностика";activated=>{AccountData.refresh-logs();root.info-page=2;}}
                 SettingRow{glyph:"settings";label:"О приложении";activated=>{root.info-page=3;}}
                 Rectangle{vertical-stretch:1;}
             }
@@ -126,7 +126,8 @@ export component SettingsPage inherits Rectangle {
         Rectangle{width:100%;height:100%;background:Theme.scrim;}
         TouchArea{clicked=>{root.dismiss-popup();}}
         Rectangle{
-            width:min(340px,root.width - 20px);height:180px;
+            width:root.info-page==2?min(560px,root.width - 20px):min(340px,root.width - 20px);
+            height:root.info-page==2?min(380px,root.height - 20px):180px;
             background:Theme.raised;border-color:Theme.border;border-width:1px;border-radius:6px;
             TouchArea{}
             VerticalLayout{
@@ -136,7 +137,18 @@ export component SettingsPage inherits Rectangle {
                     ToolButton{glyph:"close";plain:true;hint:"Закрыть";activated=>{root.info-page=0;root.confirming-bars=false;root.confirming-mail=false;}}
                 }
                 Text{text:root.confirming-bars||root.confirming-mail?(AccountData.live?"Локальная сессия и кэш будут удалены. Общий пароль МЭИ сохранится до нажатия «Забыть».":"Только демонстрационная учётная запись. Реальные сессии и файлы не изменяются."):root.info-page==1?"Проверка обновлений не выполняется в UI-пробе.":root.info-page==2? (AccountData.live?"Slint · Rust · HTTPS\nРасписание, БАРС и почта\nСессии защищены Windows DPAPI.":"Slint · Rust\nМакетные данные · без сетевых запросов\nНастройки хранятся в памяти."):(AccountData.live?"MPEI Lite · тест реальных данных\nКомпактный адаптивный интерфейс Slint.":"MPEI Lite · UI probe\nКомпактный адаптивный интерфейс Slint.\nНе подключён к реальным сервисам.");color:Theme.muted;font-size:12px;wrap:word-wrap;}
-                Rectangle{vertical-stretch:1;}
+                if root.info-page==2: VerticalLayout{
+                    spacing:9px;vertical-stretch:1;
+                    logs-view := TextEdit{
+                        text:AccountData.logs.is-empty?"Логов пока нет.":AccountData.logs;
+                        read-only:true;wrap:no-wrap;font-size:11px;vertical-stretch:1;min-height:120px;
+                    }
+                    HorizontalLayout{
+                        alignment:end;spacing:4px;
+                        ToolButton{label:"Копировать";enabled:!AccountData.logs.is-empty;activated=>{logs-view.select-all();logs-view.copy();DemoSession.notice="Логи скопированы";}}
+                    }
+                }
+                if root.info-page!=2: Rectangle{vertical-stretch:1;}
                 if root.confirming-bars||root.confirming-mail: HorizontalLayout{
                     alignment:end;spacing:4px;
                     ToolButton{label:"Отмена";activated=>{root.confirming-bars=false;root.confirming-mail=false;}}
@@ -145,4 +157,5 @@ export component SettingsPage inherits Rectangle {
             }
         }
     }
+    Timer{interval:1s;running:root.info-page==2;triggered=>{AccountData.refresh-logs();}}
 }

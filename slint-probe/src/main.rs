@@ -1,3 +1,5 @@
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+
 use chrono::{Datelike, Days, Local, NaiveDate};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
@@ -88,6 +90,14 @@ fn system_dark()->bool{
 fn system_dark()->bool{false}
 fn main() -> Result<(), slint::PlatformError> {
     let ui = MainWindow::new()?;
+    let logs_weak = ui.as_weak();
+    ui.global::<AccountData>().on_refresh_logs(move || {
+        if let Some(ui) = logs_weak.upgrade() {
+            let g = ui.global::<AccountData>();
+            let text = mpei_rust_probe::logs();
+            set_text_if_changed(g.get_logs(), &text, |v| g.set_logs(v));
+        }
+    });
     ui.global::<Theme>().set_system_dark(system_dark());
     let _theme_timer=slint::Timer::default();
     let theme_weak=ui.as_weak();

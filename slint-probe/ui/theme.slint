@@ -77,6 +77,8 @@ export global AccountData {
     in property <bool> mail-cached: false;
     in property <string> bars-updated: "";
     in property <string> mail-updated: "";
+    in property <string> logs: "";
+    callback refresh-logs();
     in property <bool> bars-remembered: false;
     in property <bool> mail-remembered: false;
     callback forget(int);

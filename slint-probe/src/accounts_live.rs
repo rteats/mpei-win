@@ -392,14 +392,14 @@ fn pump_reader(ui:&MainWindow,state:&MailStateRef,tx:&Sender<Completed>){
     if let Some(request)=s.reader.pending.take(){
         if request.message.id==g.get_reader_id().as_str(){
             drop(s);set_busy(ui,Service::Mail,true);let tx=tx.clone();
-            eprintln!("[mail:reader] starting detail request");
+            mpei_rust_probe::log("[mail:reader] starting detail request");
             std::thread::spawn(move||{let result=backend::message_detail(&account,&request.message);let _=tx.send(Completed::Detail(result,request));});return;
         }
     }
     if let Some(msg)=s.reader.marks.pop_front(){
         s.reader.mark_in_flight=Some(msg.id.clone());
         drop(s);set_busy(ui,Service::Mail,true);let tx=tx.clone();
-        eprintln!("[mail:reader] starting queued read-state update");
+        mpei_rust_probe::log("[mail:reader] starting queued read-state update");
         std::thread::spawn(move||{let result=backend::set_read(&account,&msg,true);let _=tx.send(Completed::ReadState(result,msg.id,true));});
     }
 }
@@ -573,7 +573,7 @@ pub fn init(ui:&MainWindow)->slint::Timer{
                             set_cached(&ui,Service::Bars,true);
                             if expired(&e){set_needs_auth(&ui,Service::Bars,true);}
                             set_status(&ui,Service::Bars,readable_error(&e));
-                            eprintln!("[bars:poll] refresh failed; waiting for next interval or manual sign-in");
+                            mpei_rust_probe::log("[bars:poll] refresh failed; waiting for next interval or manual sign-in");
                         }
                     }
                 }

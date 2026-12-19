@@ -136,7 +136,7 @@ mod native {
         put(&mut n.szInfoTitle,"MPEI Lite");
         let text=if count==0{"Проверка уведомлений".to_owned()}else if bars{format!("БАРС · новые или изменённые оценки: {count}")}else{format!("Новые письма: {count}")};
         put(&mut n.szInfo,&text);
-        if unsafe{Shell_NotifyIconW(NIM_MODIFY,&n)}==0{eprintln!("[desktop] Windows notification was not accepted");}
+        if unsafe{Shell_NotifyIconW(NIM_MODIFY,&n)}==0{mpei_rust_probe::log("[desktop] Windows notification was not accepted");}
     }
     fn worker(commands:Receiver<Command>,events:Sender<Event>,ready:Sender<bool>){
         EVENTS.with(|v|*v.borrow_mut()=Some(events));
@@ -198,7 +198,7 @@ mod native {
         let (commands,rx)=mpsc::channel();let (events,event_rx)=mpsc::channel();let (ready,ready_rx)=mpsc::channel();
         let worker=std::thread::Builder::new().name("mpei-notification-area".into()).spawn(move||worker(rx,events,ready)).ok()?;
         if ready_rx.recv_timeout(Duration::from_secs(3))!=Ok(true){
-            let _=commands.send(Command::Stop);eprintln!("[desktop] notification area unavailable");return None;
+            let _=commands.send(Command::Stop);mpei_rust_probe::log("[desktop] notification area unavailable");return None;
         }
         ui.global::<Preferences>().set_desktop_available(true);
         let sender=commands.clone();

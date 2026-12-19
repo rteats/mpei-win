@@ -7,7 +7,22 @@ pub mod protected_store;
 use cookie_store::CookieStore;
 use reqwest::{Method, Url, blocking::Client, header};
 use serde_json::Value;
-use std::{io::{self, Read, Write}, time::{Duration, Instant}};
+use std::{collections::VecDeque, io::{self, Read, Write}, sync::Mutex, time::{Duration, Instant}};
+
+const MAX_LOGS: usize = 300;
+static LOGS: Mutex<VecDeque<String>> = Mutex::new(VecDeque::new());
+fn push_log(buf: &mut VecDeque<String>, line: String) {
+    if buf.len() >= MAX_LOGS { buf.pop_front(); }
+    buf.push_back(line);
+}
+pub fn log(line: impl Into<String>) {
+    let line = line.into();
+    eprintln!("{line}");
+    if let Ok(mut buf) = LOGS.lock() { push_log(&mut buf, line); }
+}
+pub fn logs() -> String {
+    LOGS.lock().map(|buf| buf.iter().cloned().collect::<Vec<_>>().join("\n")).unwrap_or_default()
+}
 
 pub type Result<T> = std::result::Result<T, String>;
 const BARS: &str = "https://bars.mpei.ru";
@@ -114,16 +129,16 @@ impl Probe {
             if method == Method::POST { req = req.body(body.clone()); }
             let start = Instant::now();
             // Never log a URL, query, request/response body, account or headers.
-            eprintln!("[{}:{stage}] {method} started",self.service.name());
+            log(format!("[{}:{stage}] {method} started",self.service.name()));
             let mut reply = req.send().map_err(|e| {
                 let reason=if e.is_timeout() {"Transport timeout; no retry."}
                     else if e.is_connect() {"Connection/TLS failure; no retry."}
                     else {"HTTP transport failure; no retry."};
-                eprintln!("[{}:{stage}] {method} FAILED: {reason} ({:.2}s)",self.service.name(),start.elapsed().as_secs_f64());
+                log(format!("[{}:{stage}] {method} FAILED: {reason} ({:.2}s)",self.service.name(),start.elapsed().as_secs_f64()));
                 format!("{stage}: {reason}")
             })?;
             let status = reply.status().as_u16();
-            eprintln!("[{}:{stage}] {method} {:?} {status} headers ({:.2}s)",self.service.name(),reply.version(),start.elapsed().as_secs_f64());
+            log(format!("[{}:{stage}] {method} {:?} {status} headers ({:.2}s)",self.service.name(),reply.version(),start.elapsed().as_secs_f64()));
             for value in reply.headers().get_all(header::SET_COOKIE).iter() {
                 if let Ok(cookie) = value.to_str() { let _ = self.cookies.parse(cookie, &url); }
             }
@@ -150,15 +165,15 @@ impl Probe {
             if !opt.skip_body {
                 let limit = if self.service == Service::Bars { 2_000_000 } else if stage == "GetAttachment" { 30_000_000 } else { 5_000_000 };
                 Read::by_ref(&mut reply).take(limit + 1).read_to_end(&mut bytes).map_err(|_| {
-                    eprintln!("[{}:{stage}] response body FAILED ({:.2}s)",self.service.name(),start.elapsed().as_secs_f64());
+                    log(format!("[{}:{stage}] response body FAILED ({:.2}s)",self.service.name(),start.elapsed().as_secs_f64()));
                     format!("{stage}: Response read failed.")
                 })?;
                 if bytes.len() as u64 > limit {
-                    eprintln!("[{}:{stage}] response exceeds configured limit",self.service.name());
+                    log(format!("[{}:{stage}] response exceeds configured limit",self.service.name()));
                     return Err(format!("{stage}: Response too large."));
                 }
             }
-            eprintln!("[{}:{stage}] completed: {} bytes ({:.2}s)",self.service.name(),bytes.len(),start.elapsed().as_secs_f64());
+            log(format!("[{}:{stage}] completed: {} bytes ({:.2}s)",self.service.name(),bytes.len(),start.elapsed().as_secs_f64()));
             return Ok(Page { url, status, body: String::from_utf8_lossy(&bytes).into_owned() });
         }
         Err("Too many redirects.".into())
@@ -199,5 +214,12 @@ mod tests {
         assert!(!basic_challenge("Negotiate"));
     }
     #[test] fn form_encoding() { assert_eq!(form_body(&[("a".into(), "x y&z".into())]).as_slice(), b"a=x+y%26z"); }
+    #[test] fn log_buffer_is_bounded() {
+        let mut buf = VecDeque::new();
+        for i in 0..(MAX_LOGS + 5) { push_log(&mut buf, format!("line-{i}")); }
+        assert_eq!(buf.len(), MAX_LOGS);
+        assert_eq!(buf.front().map(String::as_str), Some("line-5"));
+        assert_eq!(buf.back().map(String::as_str), Some("line-304"));
+    }
 }
 
