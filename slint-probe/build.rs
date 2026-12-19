@@ -12,4 +12,12 @@ fn main() {
 
     let config = slint_build::CompilerConfiguration::new().with_style("fluent".into());
     slint_build::compile_with_config("ui/main.slint", config).expect("compile Slint UI");
+
+    #[cfg(windows)]
+    {
+        println!("cargo:rerun-if-changed=assets/app.ico");
+        let mut res = winresource::WindowsResource::new();
+        res.set_icon_with_id("assets/app.ico", "1");
+        res.compile().expect("embed Windows application icon");
+    }
 }

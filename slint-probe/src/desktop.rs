@@ -76,12 +76,20 @@ mod native {
         let mut n:NOTIFYICONDATAW=unsafe{std::mem::zeroed()};
         n.cbSize=std::mem::size_of::<NOTIFYICONDATAW>() as u32;n.hWnd=hwnd;n.uID=1;n
     }
+    fn load_app_icon()->HICON{
+        unsafe{
+            let instance=GetModuleHandleW(std::ptr::null());
+            let w=GetSystemMetrics(SM_CXSMICON);
+            let h=GetSystemMetrics(SM_CYSMICON);
+            let icon=LoadImageW(instance,1usize as *const u16,IMAGE_ICON,w,h,LR_SHARED|LR_DEFAULTCOLOR);
+            if !icon.is_null(){icon}else{LoadIconW(null_mut(),IDI_APPLICATION)}
+        }
+    }
     fn add_icon(hwnd:HWND)->bool{
         let mut n=icon_data(hwnd);
         n.uFlags=NIF_MESSAGE|NIF_ICON|NIF_TIP;
         n.uCallbackMessage=CALLBACK;
-        // Temporary standard icon until the application icon is finalized.
-        n.hIcon=unsafe{LoadIconW(null_mut(),IDI_APPLICATION)};
+        n.hIcon=load_app_icon();
         put(&mut n.szTip,"MPEI Lite");
         let ok=unsafe{Shell_NotifyIconW(NIM_ADD,&n)}!=0;
         ADDED.with(|v|v.set(ok));ok
