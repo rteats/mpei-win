@@ -28,9 +28,11 @@ The [root README](../README.md) still describes the UI as planned. The [Slint cl
 
 ## Visual direction · first design pass
 
-Source review, not a rendered Windows comparison. Keep the [existing design constraints](design/README.md), native title bar, Segoe UI, Lucide icons, light and dark themes. Preserve the information density at the 930 × 490 default. Start with Schedule and judge the result before rolling out shared changes.
+Source review, not a rendered Windows comparison. Keep the [existing design constraints](design/README.md), native title bar, Segoe UI, Lucide icons, light and dark themes. Decisions Q13–Q16: redesign the full interface, use a configurable muted periwinkle accent, offer a native or integrated title bar in Settings, and compare three [Schedule mockups](design/Schedule.html) before changing Slint. Native is the initial default. Download the HTML and open locally. A emphasizes the matrix, B groups lesson types by color, C prioritizes today. The preview simulates window controls and uses illustrative icons and sample data.
 
-### Q13 · What should stand out in the timetable?
+Preserve the information density at the 930 × 490 default. Start with Schedule and judge the result before rolling out shared changes.
+
+### What should stand out in the timetable?
 
 The first glance should answer “where do I go next?” In [LessonCell](../slint-probe/ui/schedule.slint) the subject currently uses regular 12 px text and the full today column uses the hover surface. Try the following with the same week and window size.
 
@@ -39,15 +41,15 @@ The first glance should answer “where do I go next?” In [LessonCell](../slin
 - Reduce grid contrast. Compare a gap-only treatment for occupied cells against the current inset cards. Keep enough grid structure to follow empty slots across days.
 - Keep the selected lesson unmistakable as the pointer crosses other cells. Use a neutral hover fill, persistent selection edge and independent keyboard focus outline.
 
-### Q14 · How should shared controls behave?
+### How should shared controls behave?
 
 Define separate hover, selection, focus and today roles in [Theme](../slint-probe/ui/theme.slint). Today and hover currently share a color in Schedule. Hover and selection share a fill in Schedule and BARS. Use a 4 px spacing scale, consistent optical icon centers and aligned toolbar baselines. Reserve grade and lesson colors for their existing meanings. Test combined states in both themes.
 
-### Q15 · What should change in BARS?
+### What should change in BARS?
 
 Try a continuous table in [DisciplineList](../slint-probe/ui/bars.slint) instead of a rounded background for each 43 px row. Keep the 45 px pitch, resizable columns and fixed numeric alignment. Preserve official grade colors and gray forecasts. Give planned values a distinct outline and accessible label so color alone never distinguishes them. Keep the selected row visible while editing the inspector.
 
-### Q16 · What should change in Mail?
+### What should change in Mail?
 
 [MessageRow](../slint-probe/ui/mail.slint) currently gives sender and subject matching size and weight. Try a stronger subject, quieter sender and timestamp, and a muted single-line preview. Keep the unread dot and give unread subjects more weight. Reclaim trailing subject space when there is no attachment. Keep the 66 px pitch for the first comparison. Measure how many long Russian subjects become readable.
 
