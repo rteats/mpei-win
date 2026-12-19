@@ -186,11 +186,21 @@ export component MailPage inherits Rectangle {
         toolbar := HorizontalLayout {
             x:0px;y:0px;width:parent.width;height:28px;spacing:4px;
             Heading{text:"Почта";}
-            if AccountData.live && AccountData.mail-cached: Text{text:"Кэш";font-size:11px;color:Theme.muted;vertical-alignment:center;}
+            if AccountData.live && (AccountData.mail-cached || !AccountData.mail-updated.is-empty): Text {
+                text: AccountData.mail-cached
+                    ? (AccountData.mail-updated.is-empty ? "Кэш" : "Кэш · \{AccountData.mail-updated}")
+                    : AccountData.mail-updated;
+                font-size:11px;color:Theme.muted;vertical-alignment:center;max-width:160px;overflow:elide;
+            }
             Rectangle{horizontal-stretch:1;}
             ToolButton{glyph:"search";hint:"Поиск по папке";plain:true;enabled:!AccountData.mail-busy;active:root.searching;activated=>{root.dismiss-popup();if(MailData.search-active){MailData.exit-search();root.query="";root.searching=false;return;}if(!root.split&&root.reader-open){root.reader-open=false;root.composing=false;root.searching=true;}else{root.searching=!root.searching;if(!root.searching){root.query="";}}}}
             ToolButton{glyph:"compose";label:root.width>=460px?"Написать":"";hint:"Написать письмо";enabled:!AccountData.live||(DemoSession.mail-connected&&!MailData.sending);activated=>{root.new-message();}}
-            ToolButton{glyph:"refresh";hint:"Обновить почту";plain:true;enabled:!AccountData.mail-busy;activated=>{if(AccountData.live){AccountData.refresh(2);}else{DemoSession.notice="Почта обновлена (демо)";}}}
+            ToolButton{
+                glyph:"refresh";
+                hint:AccountData.mail-busy?"Обновление почты…":(AccountData.mail-updated.is-empty?"Обновить почту":"Обновить почту (обновлено \{AccountData.mail-updated})");
+                plain:true;enabled:!AccountData.mail-busy;spinning:AccountData.mail-busy;
+                activated=>{if(AccountData.live){AccountData.refresh(2);}else{DemoSession.notice="Почта обновлена (демо)";}}
+            }
             ToolButton{glyph:"user";hint:"Учётная запись";plain:true;activated=>{DemoSession.notice=AccountData.live?AccountData.mail-status:"Демонстрационная учётная запись";}}
         }
         if root.search-visible: HorizontalLayout {
@@ -284,7 +294,7 @@ export component MailPage inherits Rectangle {
                             if AccountData.live && !MailData.reader-error.is-empty: HorizontalLayout {
                                 spacing:5px;
                                 Text{text:MailData.reader-error;color:Theme.muted;font-size:11px;wrap:word-wrap;horizontal-stretch:1;vertical-alignment:center;}
-                                ToolButton{glyph:"refresh";hint:"Повторить загрузку письма";plain:true;enabled:!MailData.reader-loading&&!AccountData.mail-needs-auth;activated=>{MailData.open-message(root.current.id);}}
+                                ToolButton{glyph:"refresh";hint:MailData.reader-loading?"Обновление письма…":"Повторить загрузку письма";plain:true;enabled:!MailData.reader-loading&&!AccountData.mail-needs-auth;spinning:MailData.reader-loading;activated=>{MailData.open-message(root.current.id);}}
                             }
                             body-edit:=TextEdit{text:AccountData.live?MailData.reader-body:root.current.body;read-only:true;font-size:13px;wrap:word-wrap;vertical-stretch:1;min-height:80px;}
 

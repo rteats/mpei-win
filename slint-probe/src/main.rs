@@ -12,6 +12,35 @@ mod desktop;
 
 const WEEKDAYS: [&str; 6] = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
 
+pub fn format_relative_time(updated_ts: i64, now_ts: i64) -> String {
+    let elapsed = (now_ts - updated_ts).max(0);
+    if elapsed < 60 {
+        "только что".into()
+    } else if elapsed < 3600 {
+        format!("{} мин назад", elapsed / 60)
+    } else if elapsed < 86_400 {
+        format!("{} ч назад", elapsed / 3600)
+    } else if elapsed < 172_800 {
+        "вчера".into()
+    } else if elapsed < 604_800 {
+        format!("{} дн назад", elapsed / 86_400)
+    } else if let Some(dt) = chrono::DateTime::from_timestamp(updated_ts, 0) {
+        dt.with_timezone(&Local).format("%d.%m").to_string()
+    } else {
+        format!("{} дн назад", elapsed / 86_400)
+    }
+}
+
+pub fn set_text_if_changed(
+    current: slint::SharedString,
+    next: &str,
+    apply: impl FnOnce(slint::SharedString),
+) {
+    if current.as_str() != next {
+        apply(next.into());
+    }
+}
+
 fn set_week(ui: &MainWindow, date: NaiveDate) {
     let monday = date
         .checked_sub_days(Days::new(u64::from(date.weekday().num_days_from_monday())))
@@ -72,9 +101,18 @@ fn main() -> Result<(), slint::PlatformError> {
     calendar_demo::init(&ui);
     set_week(&ui, Local::now().date_naive());
     let _account_timer = if demo { None } else { Some(accounts_live::init(&ui)) };
-    if !demo {
-        if let Err(e) = schedule_live::init(&ui) { ui.global::<ScheduleData>().set_live(true);ui.global::<ScheduleData>().set_status(e.into()); }
-    }
+    let _schedule_timer = if !demo {
+        match schedule_live::init(&ui) {
+            Ok(timer) => Some(timer),
+            Err(e) => {
+                ui.global::<ScheduleData>().set_live(true);
+                ui.global::<ScheduleData>().set_status(e.into());
+                None
+            }
+        }
+    } else {
+        None
+    };
 
     let weak = ui.as_weak();
     ui.on_shift_week(move |direction| {
@@ -112,4 +150,28 @@ fn main() -> Result<(), slint::PlatformError> {
     let result=if _desktop.is_some(){ui.show()?;slint::run_event_loop_until_quit()}else{ui.run()};
     if !demo {ui.global::<MailData>().invoke_persist_draft();preferences::save_now(&ui);}
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::format_relative_time;
+
+    #[test]
+    fn relative_time_formats_expected_ranges() {
+        let now = 1_800_000_000i64;
+        assert_eq!(format_relative_time(now + 10, now), "только что");
+        assert_eq!(format_relative_time(now, now), "только что");
+        assert_eq!(format_relative_time(now - 59, now), "только что");
+        assert_eq!(format_relative_time(now - 60, now), "1 мин назад");
+        assert_eq!(format_relative_time(now - 4 * 60, now), "4 мин назад");
+        assert_eq!(format_relative_time(now - 3599, now), "59 мин назад");
+        assert_eq!(format_relative_time(now - 3600, now), "1 ч назад");
+        assert_eq!(format_relative_time(now - 23 * 3600, now), "23 ч назад");
+        assert_eq!(format_relative_time(now - 24 * 3600, now), "вчера");
+        assert_eq!(format_relative_time(now - 47 * 3600, now), "вчера");
+        assert_eq!(format_relative_time(now - 3 * 86_400, now), "3 дн назад");
+        let older = format_relative_time(now - 10 * 86_400, now);
+        assert_eq!(older.len(), 5);
+        assert_eq!(older.as_bytes()[2], b'.');
+    }
 }

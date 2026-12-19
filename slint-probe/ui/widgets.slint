@@ -9,6 +9,7 @@ export component ToolButton inherits Rectangle {
     in property <bool> active: false;
     in property <bool> plain: false;
     in property <bool> enabled: true;
+    in property <bool> spinning: false;
     in property <color> label-color: Theme.text;
     in property <color> icon-color: root.active ? Theme.text : Theme.muted;
     callback activated();
@@ -28,9 +29,10 @@ export component ToolButton inherits Rectangle {
     Icon {
         visible: root.glyph != "";
         glyph: root.glyph;
-        tint: root.enabled ? root.icon-color : Theme.faint;
+        tint: root.spinning ? Theme.text : root.enabled ? root.icon-color : Theme.faint;
         width: 16px; height: 16px;
         x: root.label == "" ? (parent.width - self.width)/2 : 8px;
+        transform-rotation: root.spinning ? Math.mod(animation-tick() / 1ms, 900) / 900 * 360deg : 0deg;
     }
     Text {
         visible: root.glyph == "calendar" && !root.icon-number.is-empty;

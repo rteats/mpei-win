@@ -58,6 +58,16 @@ struct State {
     prefs: Preferences,
     results: Vec<Target>,
     cache: HashMap<(String, NaiveDate), Vec<Class>>,
+    updated: HashMap<(String, NaiveDate), i64>,
+}
+fn update_schedule_label(ui: &MainWindow, state: &State, target_key: Option<&str>, date: Option<NaiveDate>) {
+    let text = target_key
+        .zip(date)
+        .and_then(|(k, d)| state.updated.get(&(k.to_owned(), d)).copied())
+        .map(|ts| crate::format_relative_time(ts, chrono::Utc::now().timestamp()))
+        .unwrap_or_default();
+    let g = ui.global::<ScheduleData>();
+    crate::set_text_if_changed(g.get_updated(), &text, |v| g.set_updated(v));
 }
 struct Controller {
     state: Mutex<State>,
@@ -212,16 +222,25 @@ fn request_week(ui: &MainWindow, c: &Arc<Controller>) {
     let Some(date) = monday(ui) else { return; };
     let token = c.week_generation.fetch_add(1, Ordering::SeqCst)+1;
     let g = ui.global::<ScheduleData>();
-    let (target, cached) = {
+    let (target, cached, updated_ts) = {
         let state = c.state.lock().unwrap();
         let target = state.prefs.selected.clone();
-        let cached = target.as_ref().and_then(|t| state.cache.get(&(t.key(),date))).cloned();
-        (target,cached)
+        let key = target.as_ref().map(|t| (t.key(), date));
+        let cached = key.as_ref().and_then(|k| state.cache.get(k)).cloned();
+        let updated_ts = key.as_ref().and_then(|k| state.updated.get(k)).copied();
+        (target, cached, updated_ts)
     };
     let Some(target) = target else {
+        g.set_loading(false);
+        g.set_updated("".into());
         render_week(ui,date,&[]); g.set_status("Выберите группу, преподавателя или аудиторию".into()); return;
     };
     g.set_selected_name(target.label.clone().into());
+    g.set_loading(true);
+    let label = updated_ts
+        .map(|ts| crate::format_relative_time(ts, chrono::Utc::now().timestamp()))
+        .unwrap_or_default();
+    crate::set_text_if_changed(g.get_updated(), &label, |v| g.set_updated(v));
     render_week(ui,date,cached.as_deref().unwrap_or(&[]));
     g.set_status(if cached.is_some() { "" } else { "Загрузка расписания…" }.into());
     let weak = ui.as_weak();
@@ -231,15 +250,19 @@ fn request_week(ui: &MainWindow, c: &Arc<Controller>) {
         let _ = weak.upgrade_in_event_loop(move |ui| {
             if c.week_generation.load(Ordering::SeqCst)!=token { return; }
             let g = ui.global::<ScheduleData>();
+            g.set_loading(false);
             match response {
                 Ok(classes) => {
                     let count = render_week(&ui,date,&classes);
                     let mut state = c.state.lock().unwrap();
                     if state.cache.len()>=64 && !state.cache.contains_key(&(target.key(),date)) {
-                        if let Some(key)=state.cache.keys().min_by_key(|(_,date)|*date).cloned(){state.cache.remove(&key);}
+                        if let Some(key)=state.cache.keys().min_by_key(|(_,date)|*date).cloned(){state.cache.remove(&key);state.updated.remove(&key);}
                     }
-                    state.cache.insert((target.key(),date),classes);
+                    let key = (target.key(),date);
+                    state.cache.insert(key.clone(),classes);
+                    state.updated.insert(key,chrono::Utc::now().timestamp());
                     save_weeks(&c.preferences_path,&state.cache);
+                    update_schedule_label(&ui,&state,Some(&target.key()),Some(date));
                     g.set_status(if count==0 { "На этой неделе нет занятий".into() } else { "".into() });
                 }
                 Err(error) => {
@@ -251,7 +274,7 @@ fn request_week(ui: &MainWindow, c: &Arc<Controller>) {
     });
 }
 
-pub fn init(ui: &MainWindow) -> Result<()> {
+pub fn init(ui: &MainWindow) -> Result<slint::Timer> {
     let path=preferences_path();
     let c=Arc::new(Controller {
         state:Mutex::new(State{prefs:read_prefs(&path),cache:read_weeks(&path),..State::default()}),
@@ -316,7 +339,17 @@ pub fn init(ui: &MainWindow) -> Result<()> {
         if let Err(e)=save_prefs(&controller.preferences_path,&s.prefs){ui.global::<crate::DemoSession>().set_notice(e.into());}
         render_targets(&ui,&s);
     });
-    request_week(ui,&c);Ok(())
+    request_week(ui,&c);
+    let timer = slint::Timer::default();
+    let (weak, controller) = (ui.as_weak(), c);
+    timer.start(slint::TimerMode::Repeated, Duration::from_secs(1), move || {
+        let Some(ui) = weak.upgrade() else { return; };
+        let date = monday(&ui);
+        let state = controller.state.lock().unwrap();
+        let key = state.prefs.selected.as_ref().map(Target::key);
+        update_schedule_label(&ui, &state, key.as_deref(), date);
+    });
+    Ok(timer)
 }
 
 #[cfg(test)]

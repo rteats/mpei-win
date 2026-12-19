@@ -17,6 +17,8 @@ export global ScheduleData {
     in property <string> status: "";
     in property <string> search-status: "";
     in property <bool> searching: false;
+    in property <bool> loading: false;
+    in property <string> updated: "";
     in property <[ScheduleRow]> rows: [];
     in property <int> total-units: 6;
     callback search(string, int, int);
@@ -278,11 +280,20 @@ export component SchedulePage inherits Rectangle {
             ToolButton { glyph:"search"; hint:"Поиск"; plain:true; activated => { root.open-picker(1); } }
             ToolButton { glyph:"star"; hint:"Избранное"; plain:true; activated => { root.open-picker(2); } }
             Rectangle { horizontal-stretch: 1; }
+            if !root.compact-toolbar && ScheduleData.live && !ScheduleData.updated.is-empty && root.width >= 760px: Text {
+                text: ScheduleData.updated; font-size: 11px; color: Theme.muted;
+                vertical-alignment: center; max-width: 115px; overflow: elide;
+            }
             if !root.compact-toolbar: ToolButton { glyph:"prev"; hint:"Предыдущая неделя"; activated => { root.shift-week(-1); root.detail-open=false; } }
             if !root.compact-toolbar: ToolButton { label:root.week-label; glyph:"down"; hint:"К дате"; activated => { root.open-date(); } }
             if !root.compact-toolbar: ToolButton { glyph:"next"; hint:"Следующая неделя"; activated => { root.shift-week(1); root.detail-open=false; } }
             if !root.compact-toolbar: ToolButton { glyph:"calendar"; icon-number:"\{root.today-number}"; hint:"Сегодня (\{root.today-number})"; plain:true; activated => { root.jump-today(); root.detail-open=false; } }
-            if !root.compact-toolbar: ToolButton { glyph:"refresh"; hint:"Обновить"; plain:true; activated => { if (ScheduleData.live) { ScheduleData.load(); } else { DemoSession.notice="Расписание обновлено (демо)"; } } }
+            if !root.compact-toolbar: ToolButton {
+                glyph:"refresh";
+                hint: ScheduleData.loading ? "Обновление расписания…" : (ScheduleData.updated.is-empty ? "Обновить" : "Обновить (обновлено \{ScheduleData.updated})");
+                plain:true; enabled:!ScheduleData.loading; spinning:ScheduleData.loading;
+                activated => { if (ScheduleData.live) { ScheduleData.load(); } else { DemoSession.notice="Расписание обновлено (демо)"; } }
+            }
         }
         if root.compact-toolbar: HorizontalLayout {
             x:0px; y:32px; width:parent.width; height:28px; spacing:4px;
@@ -290,8 +301,17 @@ export component SchedulePage inherits Rectangle {
             ToolButton { glyph:"down"; label:root.week-label; hint:"К дате"; activated => { root.open-date(); } }
             ToolButton { glyph:"next"; hint:"Следующая неделя"; activated => { root.shift-week(1); root.detail-open=false; } }
             Rectangle { horizontal-stretch:1; }
+            if ScheduleData.live && !ScheduleData.updated.is-empty: Text {
+                text: ScheduleData.updated; font-size: 11px; color: Theme.muted;
+                vertical-alignment: center; max-width: 115px; overflow: elide;
+            }
             ToolButton { glyph:"calendar"; icon-number:"\{root.today-number}"; hint:"Сегодня"; plain:true; activated => { root.jump-today(); root.detail-open=false; } }
-            ToolButton { glyph:"refresh"; hint:"Обновить"; plain:true; activated => { if (ScheduleData.live) { ScheduleData.load(); } else { DemoSession.notice="Расписание обновлено (демо)"; } } }
+            ToolButton {
+                glyph:"refresh";
+                hint: ScheduleData.loading ? "Обновление расписания…" : (ScheduleData.updated.is-empty ? "Обновить" : "Обновить (обновлено \{ScheduleData.updated})");
+                plain:true; enabled:!ScheduleData.loading; spinning:ScheduleData.loading;
+                activated => { if (ScheduleData.live) { ScheduleData.load(); } else { DemoSession.notice="Расписание обновлено (демо)"; } }
+            }
         }
     }
 
