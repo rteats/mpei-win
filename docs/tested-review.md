@@ -1,7 +1,7 @@
 # What should follow tested?
 
 Review of [05d15dc](https://github.com/rteats/mpei-win/commit/05d15dca95b1526c210215c83a963cb6a6d3fe4e) · 19 December 2026  
-Status — Q1–Q8 accepted. Further recommendations are defaults unless overridden. These decisions describe intended behavior.
+Status — Q1–Q12 settled. Further recommendations are defaults unless overridden. These decisions describe intended behavior.
 
 The [root README](../README.md) still describes the UI as planned. The [Slint client](../slint-probe/README.md) already integrates schedule, BARS and mail. This review covers source and GitHub check history. Windows behavior and live services were not exercised.
 
@@ -19,9 +19,9 @@ The [root README](../README.md) still describes the UI as planned. The [Slint cl
 - **Q7 · Conflicting actions.** The latest local choice wins. A late read response must not undo a subsequent manual mark-unread or change the counter twice. Reconcile against the latest desired value until confirmed.
 - **Q8 · Planner lifetime.** Restore remaining predictions across restarts and navigation per student, semester, discipline and KM. Only transfer values to unambiguously matched activities. Retire a prediction when the official mark arrives.
 
-## Round three defaults
+## Round three decisions
 
-- **Q9 · Schedule.** Offer an explicit offline pin for a favorite’s current and following weeks. Keep ordinary favorites as shortcuts. Retain the previous saved week until a replacement succeeds. Show the last successful sync if offline at rollover.
+- **Q9 · Favorites.** Keep favorites as shortcuts. No offline pinning, automatic downloads or reserved cache space. Visited weeks follow the same freshness and eviction rules as other schedules (Q2).
 - **Q10 · Mail.** Keep successful sync silent. Show one pending count when offline or retries are delayed, with details and retry on demand. Surface sign-in requirements once per mailbox. Avoid per-message failure popups.
 - **Q11 · BARS.** Allow clearing a single prediction or resetting the current discipline with undo. Never alter official marks or plans for other disciplines.
 - **Q12 · Priority.** Start with mail convergence, then planner persistence and live merging, then offline schedule improvements. Verify each behavior manually during preview.
